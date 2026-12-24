@@ -26,7 +26,10 @@ const feather = g => { C(g, blob([[-16, 2], [-4, -7], [15, -5], [6, 4], [-6, 6]]
 const cable = g => { limb(g, [[-16, 7], [0, -10], [16, 4]], 6, '#4b2c78', INK, 2.5); limb(g, [[16, 4], [21, 9]], 3, '#ffb000', INK, 1.5); };
 const insul = g => { C(g, oval(0, 0, 11), DR, DRD); C(g, oval(0, 0, 5), '#c9f6ff', null, 2); };
 const zap = g => { C(g, poly([[-3, -15], [9, -15], [2, -3], [10, -3], [-7, 16], [-2, 2], [-10, 2]]), YL, '#ff8a2a', 2.5); };
-const helmet = g => { C(g, blob([[-14, 8], [-11, -9], [3, -13], [14, -2], [14, 8], [4, 5]], .7), DR, DRD); S(g, new Path2D('M-7 -7 Q2 -11 9 -4'), WY, 3); };
+const rotorBit = g => { limb(g, [[-16, 2], [16, -3]], 4, '#e9e2f8', INK, 2.5); C(g, oval(0, -.5, 4.5), YL, '#e8961a', 2); };
+const parcelBit = g => { C(g, poly([[-13, -9], [9, -12], [14, 3], [5, 7], [8, 12], [-12, 10]]), '#e0a866', '#b0743e'); g.fillStyle = WY; g.fillRect(-10, -3, 18, 6); };
+const eyeBit = g => { C(g, oval(0, 0, 12), '#e9e2f8', '#a995d2'); F(g, oval(-1, 1, 7), INK); F(g, oval(-2, 1, 4.6), DR); F(g, oval(-3, 0, 2), YL); };
+const armBit = g => { limb(g, [[-15, 6], [8, -3]], 6, '#4b2c78', INK, 2.5); C(g, rr(4, -12, 14, 15, 4), DR, DRD); };
 const box = g => { C(g, rr(-13, -11, 26, 22, 4), DR, DRD); g.fillStyle = WY; g.fillRect(-12, -3, 24, 6); };
 const hook = g => { S(g, new Path2D('M0 -14 L0 2 C0 14 14 12 12 0'), INK, 8); S(g, new Path2D('M0 -14 L0 2 C0 14 14 12 12 0'), YL, 3.5); };
 const glass = g => { C(g, poly([[-10, 9], [-3, -11], [11, 2]]), '#bdf0ff', '#83bfe8', 2.5); };
@@ -40,7 +43,7 @@ const PIECES = {
   laundry: [g => cloth(g, DR, WY), g => cloth(g, MG, YL), peg, g => cloth(g, DR, YL), peg, g => cloth(g, MG, WY), g => cloth(g, WY, DR), peg],
   sign: [g => shard(g, '#4a0f62'), yel, g => shard(g, '#ff9ad0'), zap, g => shard(g, YL), g => shard(g, DR), spring, yel],
   wires: [cable, zap, insul, cable, zap, spring, insul, cable],
-  courier: [wheel, helmet, box, spring, g => tube(g, '#e9e2f8'), g => shard(g, MG), wheel, simitBit],
+  courier: [rotorBit, parcelBit, eyeBit, armBit, rotorBit, g => shard(g, MG), rotorBit, parcelBit],
   gull: [feather, feather, simitBit, feather, feather, simit, feather, feather],
   crane: [g => plank(g, '#ff8a2a', DRD), yel, hook, g => plank(g, DR, DRD, 40), box, g => plank(g, '#ff8a2a', DRD, 26), spring, yel]
 };

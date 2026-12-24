@@ -406,13 +406,20 @@ function solve(h) {
       if (h.shoot > 0) { const s = h.shoot; P.nh = [34 - 7 * s * s, -1 - 2 * s]; P.staple = 1; P.head[0] -= 1.5 * s; P.lean -= .08 * s; }
     }
   }
+  const surf = smooth(clamp(h.surf || 0, 0, 1));
+  if (surf > 0 && (pose === 'ride' || pose === 'gallop')) {   // tüpün üstünde sörf
+    const sway = Math.sin(t * 3.1), b = Math.sin(t * 6.3);
+    P = mix(P, { al: 14.5, ll: 18, hip: [-4 + sway * 3, -3 + b * 1.6], lean: .3 + sway * .08, head: [4, -16, sway * .05], nh: [-31, -15 + sway * 5], fh: [32, -18 - sway * 5], nf: [-19, 13 + b, -.05], ff: [15, 13 + b, .05], ext: [-2, 31 + b, -.04 + sway * .03], tie: 3.3 + .2 * b, flap: 1.3, bag: .25 * b, bagY: -b, face: joy > .7 ? 'yay' : h.hurt > 0 ? 'ouch' : 'happy', over: 1, hands: 1 }, surf);
+    if (surf > .5) { P.face = joy > .7 ? 'yay' : h.hurt > 0 ? 'ouch' : 'happy'; P.hands = 1; }
+    R.rot = lerp(R.rot, clamp(vy / 500 * .25, -.25, .25) + sway * .03, surf); baked = false;
+  }
   // iniş ezmesi ve kalkış germesi (ayak tabanı sabit kalır)
   if (land > 0 || lift > 0) {
     const sq = land * land * .26 - Math.sin(lift * Math.PI) * .2;
     if (land > 0) { P = { ...P, hip: [P.hip[0], P.hip[1] + 6 * land], head: [P.head[0], P.head[1] + 3 * land, P.head[2] + .12 * land], tie: P.tie + 1.1 * land, bag: (P.bag || 0) + .5 * land }; if (pose === 'gallop') P.face = land > .5 ? 'ouch' : P.face; }
     R.sy *= 1 - sq; R.sx *= 1 + sq * .8; R.dy += 46 * sq * .8; baked = false;
   }
-  return { P, R, t, pose, k, land, lift, baked };
+  return { P, R, t, pose, k, land, lift, baked, surf };
 }
 
 const toWorld = (h, R, x, y) => {
@@ -520,9 +527,18 @@ function hairTail(g, hx, hy, rot, wind, t) {         // rüzgârda savrulan tuta
   g.restore();
 }
 
+const helmetSprite = () => part('helmet', 60, 56, 31, 36, g => {
+  const dome = new Path2D('M-22 4 C-27 -16 -16 -31 1 -31 C17 -31 25 -22 24 -9 Q10 -14 -2 -12 Q-8 -10 -9 -2 L-10 8 Q-18 10 -22 4 Z');
+  cel(g, dome, { fill: PAL.red, shade: PAL.redD, light: '#ff8a80', lw: 3, d: 5 }); rim(g, dome, '#ffd36e', 2, 1.6);
+  g.save(); g.clip(dome); line(g, 'M-26 -10 Q-6 -30 26 -20', 5, '#fffaf2'); line(g, 'M-26 -4 Q-6 -24 26 -14', 1.8, '#ffd36e'); g.restore();
+  cel(g, new Path2D('M2 -17 Q16 -20 25 -12 L23 -8 Q13 -14 1 -12 Z'), { fill: '#8fe4ff', light: '#fff', lw: 1.8, d: 2 });   // kalkık vizör
+  cel(g, oval(-12, -5, 3), { fill: '#e8ecff', lw: 1.4 }); line(g, 'M-10 7 Q-4 20 8 20', 2.2, PAL.ink);
+  g.fillStyle = '#fff'; g.fill(oval(-10, -24, 4.5, 2.2, -.7));
+});
+
 function head(g, P, t, x, y, look) {
   const press = P.press || 0;
-  hairTail(g, x, y + press * 3, P.head[2] - press * .32, P.flap, t);
+  if (!P.helmet) hairTail(g, x, y + press * 3, P.head[2] - press * .32, P.flap, t);
   g.save(); g.translate(x, y + press * 2); g.rotate(P.head[2]); g.scale(.96 * (1 + .07 * press), .96 * (1 - .1 * press));
   const s = headSprite(P.face);
   g.drawImage(s.img, -s.ox, -s.oy, s.w, s.h); pupils(g, P.face, look);
@@ -531,6 +547,7 @@ function head(g, P, t, x, y, look) {
     const band = new Path2D('M-18 -13 Q0 -19 19 -12 L18.5 -6.5 Q0 -13 -18 -7 Z');
     cel(g, band, { fill: PAL.red, shade: PAL.redD, light: '#ff8a80', lw: 2, d: 2 }); line(g, 'M-14 -11 Q0 -15 16 -10', .9, '#ffd36e');
   }
+  if (P.helmet) put(g, helmetSprite(), 0, 0);
   g.restore();
 }
 
@@ -556,7 +573,7 @@ function figure(g, P, t, mode, look) {
   }
   // çanta, gövde
   const back_ = up(12);
-  put(g, bagSprite(), back_[0] - cb * 13, back_[1] - ca * 13 + (P.bagY || 0), P.bag);
+  if (!P.noBag) put(g, bagSprite(), back_[0] - cb * 13, back_[1] - ca * 13 + (P.bagY || 0), P.bag);
   if (!e || P.over) leg(g, nHip, P.nf, false, P.ll);
   put(g, torsoSprite(), hx, hy, P.lean, 1.06, 1.17);
   if (!P.watch) lanyard(g, neck, P.lean, Math.sin(t * 13) * 1.6 * P.flap);
@@ -586,6 +603,22 @@ const bubble = () => part('bubble', 140, 140, 70, 70, g => {
   line(g, 'M-50 -18 Q-44 -44 -18 -52', 6, '#fff'); g.fillStyle = '#fff'; g.fill(oval(-53, -4, 3.5));
 });
 
+const LAMP = [36, 9];
+const lampSprite = () => part('lamp', 22, 22, 11, 11, g => {
+  cel(g, rr(-7, -6, 11, 12, 3), { fill: '#453a66', shade: '#2b1f4a', light: '#9a8ad0', lw: 2, d: 3 });
+  cel(g, rr(2, -7, 5, 14, 2), { fill: PAL.gold, light: PAL.goldL, lw: 1.8, d: 2 });
+});
+/** Tüpün önündeki fenerin dünya konumu (karanlık bölümde ışık deliği için) */
+export function lampPos(h) {
+  const { P, R } = solve(h), p = extPoint(P.ext || RIDE().ext, ...LAMP);
+  return toWorld(h, R, p[0] + 5, p[1]);
+}
+/** Yangın tüpü tek başına (yatay, vana sağda); araçların tavanı ve egzozu için */
+export const drawExtinguisher = (g, x, y, rot = 0, scale = 1) => put(g, extSprite(0), x, y, rot, scale);
+/** Araç üstündeki kahraman: tüpsüz iskelet. o = {hip, lean, head:[dx,dy,açı], nh, fh, nf, ff, face, tie, helmet, noBag} */
+export function drawHeroRider(g, o) {
+  figure(g, { al: 14.5, ll: 18, hip: [0, 0], lean: .3, head: [5, -16, 0], nh: [20, 0], fh: [23, -1], nf: [8, 30, 0], ff: [14, 29, 0], ext: null, tie: 3.2, flap: 1, bag: 0, face: 'happy', over: 1, hands: 0, ...o }, o.t || 0, undefined, o.look);
+}
 const joy_ = h => clamp(h.joy || 0, 0, 1);
 const dust = () => part('dust', 30, 24, 15, 13, g => {
   const c = [[-6, 2, 6], [1, -3, 7.5], [8, 2, 5.5], [0, 3, 6]];
@@ -595,7 +628,7 @@ const dust = () => part('dust', 30, 24, 15, 13, g => {
 });
 
 export function drawHero(g, h) {
-  const { P, R, t, pose, k, land, lift, baked } = solve(h);
+  const { P, R, t, pose, k, land, lift, baked, surf } = solve(h);
   g.save();
   g.globalAlpha *= h.alpha ?? 1;
   g.lineJoin = g.lineCap = 'round';
@@ -609,11 +642,25 @@ export function drawHero(g, h) {
   }
   if (pose === 'ride' && h.thrust > .05) { const n = nozzle(h); glow(g, n.x, n.y, 16 + 8 * h.thrust + Math.sin(t * 40) * 3, '#dff4ff', .9 * h.thrust); }
 
+  if (surf > .05) {       // tahtanın altından fışkıran köpük
+    g.save(); g.globalAlpha *= surf;
+    let pf; zoomed(1.45, () => pf = puffSprite(0));
+    for (let i = 0; i < 9; i++) { const u = (t * 2.4 + i / 9) % 1; put(g, pf, h.x + 22 - u * 125, h.y + 49 - Math.sin(u * Math.PI) * (6 + (i % 3) * 13), i + u * 4, (.34 + u * .5) * (1 - u * .35), undefined, 1 - u * u); }
+    put(g, crownSprite(), h.x - 30, h.y + 55, -.08, .85 + .08 * Math.sin(t * 31), .6 + .14 * Math.sin(t * 23));
+    g.restore();
+  }
   g.save();
   g.translate(h.x + R.dx, h.y + R.dy); g.rotate(R.rot); g.scale(R.sx, R.sy);
   if (baked && P.frame !== undefined) { put(g, gallopFrame(P), 0, 0); figure(g, P, t, 'head', h.look); }
   else figure(g, P, t, undefined, h.look);
+  if (h.lamp > 0 && P.ext) {
+    const [lx, ly] = extPoint(P.ext, ...LAMP), a = clamp(h.lamp, 0, 1);
+    glow(g, lx + 5, ly, 30 + 2 * Math.sin(t * 23), '#fff2a8', .85 * a);
+    put(g, lampSprite(), lx, ly, P.ext[2]);
+    g.fillStyle = `rgba(255,253,225,${a})`; g.beginPath(); g.ellipse(lx + 4.5 * Math.cos(P.ext[2]), ly + 4.5 * Math.sin(P.ext[2]), 2.6, 4.6, P.ext[2], 0, TAU); g.fill();
+  }
   g.restore();
+  if (surf > .05) { g.save(); g.globalAlpha *= surf; let pf; zoomed(1.45, () => pf = puffSprite(1)); for (let i = 0; i < 5; i++) put(g, pf, h.x - 40 + i * 17, h.y + 51 + 3 * Math.sin(t * 19 + i * 2), t * 3 + i, .42 + .1 * Math.sin(t * 27 + i)); g.restore(); }
 
   // toz: iniş ve kalkışta yere yayılır
   if (land > 0 || lift > 0) {

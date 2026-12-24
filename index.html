@@ -18,6 +18,7 @@
 <body>
 <div id="app">
   <canvas id="game" aria-label="Oyun alanı. Yükselmek için basılı tut, alçalmak için bırak."></canvas>
+  <button id="mute" class="round" aria-label="Ses" hidden><svg viewBox="0 0 24 24" width="26" height="26" fill="#2b1240" stroke="#2b1240" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path class="on" fill="none" d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.8a7.5 7.5 0 0 1 0 10.4"/><path class="off" fill="none" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
   <button id="pauseBtn" class="round" aria-label="Duraklat" hidden><i></i><i></i></button>
   <div id="toast" role="status"></div>
 
@@ -26,9 +27,9 @@
       <h1 class="logo"><span>Patrona</span><span>Karşı</span></h1>
       <button class="btn big red" id="play">Mesaiye başla</button>
       <div class="row">
+        <button class="btn" id="toChapters">Bölümler</button>
         <button class="btn" id="toMissions">Görevler</button>
         <button class="btn" id="toShop">Dükkân</button>
-        <button class="btn" id="mute">Ses açık</button>
       </div>
       <p class="line" id="menuLine"></p>
     </div>
@@ -50,6 +51,7 @@
     </div>
   </section>
 
+  <section id="chapters" class="screen dim" hidden><div class="sheet wide col"><h2>Bölümler</h2><div id="chList"></div><div class="row end"><button class="btn red" data-close>Kapat</button></div></div></section>
   <section id="shop" class="screen dim" hidden><div class="sheet"><h2>Dükkân <span class="purse" id="purse"></span></h2><div id="shopList" class="list"></div><div class="row end"><button class="btn red" data-close>Kapat</button></div></div></section>
   <section id="missions" class="screen dim" hidden><div class="sheet"><h2>Bugünün görevleri</h2><div id="misList" class="list"></div><div class="row end"><button class="btn red" data-close>Kapat</button></div></div></section>
   <section id="pause" class="screen dim" hidden><div class="sheet small"><h2>Çay molası</h2><div class="stack"><button class="btn red" id="resume">Devam et</button><button class="btn" id="mute2">Ses açık</button><button class="btn" id="quit">Ana menü</button></div></div></section>

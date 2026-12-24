@@ -1,6 +1,6 @@
 // Kalıcı ilerleme (yalnızca bu cihazda): jeton, rekor, görev, geliştirme, patron yüzü
 const KEY = 'patrona-karsi-1';
-const base = { coins: 0, best: 0, wins: 0, runs: 0, up: {}, face: null, muted: false, mi: [0, 1, 2], prog: {}, done: 0, gift: null, loss: 0 };
+const base = { coins: 0, best: 0, wins: 0, runs: 0, up: {}, face: null, muted: false, mi: [0, 1, 2], prog: {}, done: 0, gift: null, loss: 0, ch: 0, fin: 0 };
 let S = { ...base };
 try { S = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* gizli sekme */ }
 export const save = S;
@@ -30,7 +30,12 @@ const M = [
   { s: 'bossWin', n: 3, t: 'Patronu toplam 3 kez yen', r: 250 },
   { s: 'foamed', tek: 1, n: 6, t: 'Bir koşuda 6 kişiyi köpüğe bula', r: 70 },
   { s: 'iced', n: 6, t: 'Toplam 6 buzlu içecek iç', r: 80 },
-  { s: 'sets', tek: 1, n: 4, t: 'Bir koşuda 4 jeton dizisini eksiksiz topla', r: 90 }
+  { s: 'sets', tek: 1, n: 4, t: 'Bir koşuda 4 jeton dizisini eksiksiz topla', r: 90 },
+  { s: 'delivery', n: 8, t: 'Kurye motoruyla 8 paket teslim et', r: 90 },
+  { s: 'taksi', n: 2, t: 'Sarı taksiye 2 kez bin', r: 70 },
+  { s: 'roof', n: 10, t: '10 aracın çatısına kon', r: 80 },
+  { s: 'chapter', n: 2, t: 'Patronsuz 2 bölümü geç', r: 120 },
+  { s: 'finale', n: 1, t: 'Dev patronu yen ve paydos et', r: 500 }
 ];
 export const missions = () => S.mi.map(i => ({ ...M[i], i, p: Math.min(M[i].n, S.prog[i] || 0) }));
 export function missionStat(k, runVal, inc) {

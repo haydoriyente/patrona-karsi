@@ -31,6 +31,16 @@ h1,h2,.btn,.nums b,#load b,.bossCard b{font-family:'Paytone One',system-ui,sans-
 .bossCard{appearance:none;position:relative;width:min(230px,28%);aspect-ratio:9/11;max-height:92%;border:4px solid var(--ink);border-radius:22px;background:radial-gradient(circle at 50% 42%,#ff9a5a,#ff3d7a 55%,#7a1fb0);box-shadow:0 6px 0 var(--ink);padding:0;cursor:pointer;transform:rotate(2.5deg);font:inherit;overflow:hidden}
 .bossCard canvas{position:absolute;left:0;top:0;width:100%;height:auto}
 .bossCard b{position:absolute;left:0;right:0;bottom:0;padding:8px 6px 10px;background:var(--ink);color:#fff;font-size:18px;line-height:1}
+#mute .off{display:none}#mute.muted .on{display:none}#mute.muted .off{display:inline}
+/* bölümler */
+.sheet.wide.col{flex-direction:column;gap:0}
+#chList{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.chap{appearance:none;font:inherit;color:inherit;text-align:left;padding:0;border:3px solid var(--ink);border-radius:14px;background:#fff;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.chap i{display:block;height:clamp(74px,24vmin,116px);background:#cbb6dc center/cover;position:relative}
+.chap i em{position:absolute;left:6px;top:6px;font:400 17px/1 'Paytone One',system-ui,sans-serif;color:#fff;background:var(--ink);border-radius:9px;padding:4px 9px 5px}
+.chap b{display:block;font:400 15px/1.1 'Paytone One',system-ui,sans-serif;padding:6px 8px 0;min-height:39px}.chap small{padding:0 8px 7px;font-size:12.5px;line-height:1.15}
+.chap[disabled]{opacity:.55}.chap[disabled] i{filter:grayscale(1) brightness(.55)}
+.chap:focus-visible{outline:4px solid var(--teal);outline-offset:2px}
 /* paneller */
 .sheet{background:var(--paper);border:4px solid var(--ink);border-radius:22px;box-shadow:0 7px 0 var(--ink);padding:14px 18px;width:min(560px,100%);max-height:100%;display:flex;flex-direction:column}
 .sheet.small{width:min(300px,100%)}.sheet.wide{width:min(760px,100%);flex-direction:row;gap:18px}

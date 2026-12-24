@@ -239,42 +239,47 @@ function wires(g, o, t) {
   });
 }
 
-/* ---------- Roketli kurye ---------- */
-const courierS = () => sprite('h-courier', 150, 110, 18, 20, g => {
-  // roket
-  cel(g, rr(70, 38, 40, 22, 10), { fill: '#e9e2f8', shade: '#a995d2', light: '#fff', lw: 4 });
-  cel(g, poly([[88, 40], [106, 28], [108, 40]]), { fill: DR, lw: 3 }); cel(g, poly([[106, 36], [116, 32], [116, 66], [106, 62]]), { fill: DR, shade: DRD, lw: 3 });
-  // kutu
-  cel(g, rr(66, 4, 40, 34, 6), { fill: DR, shade: DRD, light: DRL, lw: 4 }); R(g, 68, 16, 36, 8, WY); label(g, 'HIZLI', 86, 20, 9, DR, 'center', INK, 0);
-  // gövde
-  cel(g, blob([[6, 34], [20, 32], [26, 50], [48, 54], [66, 40], [96, 46], [94, 62], [60, 68], [28, 68], [16, 60]], .45), { fill: MG, shade: MGD, light: MGL, lw: 4, d: 8 });
-  stripes(g, rr(40, 57, 44, 8, 3), YL, INK, 6, 2.5);
-  // sürücü: öne yatmış, ağzı açık
-  limb(g, [[68, 42], [46, 44], [40, 58]], 12, '#4b2c9a', INK, 3.5, false);
-  limb(g, [[68, 40], [52, 24]], 19, '#ffd21e', INK, 3.5);
-  cel(g, oval(44, 16, 17, 16), { fill: PAL.skin, shade: PAL.skinD, lw: 3.5, d: 4 });
-  const helm = blob([[27, 13], [32, 0], [46, -5], [60, 2], [64, 17], [56, 22], [50, 8], [36, 7]], .7);
-  cel(g, helm, { fill: DR, shade: DRD, light: DRL, lw: 3.5, d: 5 }); S(g, line([[36, 1], [52, -1]]), WY, 3);
-  F(g, oval(36, 14, 5.5, 6), '#fff'); F(g, oval(34, 14, 2.6), INK); S(g, line([[29, 6], [43, 10]]), INK, 3);
-  cel(g, blob([[30, 22], [44, 22], [41, 30], [33, 29]], .6), { fill: '#7a1040', lw: 2.5 }); R(g, 33, 23, 8, 2.4, '#fff');
-  limb(g, [[56, 28], [38, 40], [20, 32]], 7, '#ffd21e', INK, 3);
-  S(g, line([[18, 34], [14, 22], [22, 20]]), INK, 5);
-  cel(g, oval(14, 40, 8, 9), { fill: WY, shade: YL, lw: 3, d: 3 });
+/* ---------- Kargo dronu (bölüm 1'de 'courier', diğer bölümlerde 'kargo') ---------- */
+const droneS = () => sprite('h-drone', 140, 80, 15, 14, g => {
+  // arkadaki iki motor kolu
+  [[30, 18], [80, 18]].forEach(([x, y]) => { limb(g, [[55, 28], [x, y]], 5, '#8a6ab8', INK, 3); cel(g, rr(x - 6, y - 7, 12, 11, 4), { fill: '#8a6ab8', shade: '#5c4290', lw: 3, d: 3 }); });
+  // koli askısı
+  S(g, line([[42, 38], [39, 48]]), INK, 2.5); S(g, line([[68, 38], [71, 48]]), INK, 2.5);
+  // ön motor kolları
+  [[8, 24], [102, 24]].forEach(([x, y]) => { limb(g, [[55, 32], [x, y]], 8, '#4b2c78', INK, 3.5); cel(g, rr(x - 8, y - 9, 16, 17, 5), { fill: DR, shade: DRD, light: DRL, lw: 3.5, d: 4 }); R(g, x - 7, y - 2, 14, 4, WY); });
+  // gövde: kızgın zırhlı kabuk
+  const body = blob([[20, 27], [34, 14], [66, 12], [88, 20], [92, 33], [78, 43], [36, 44], [22, 38]], .55);
+  stripes(g, body, MG, DR, 11, 4);
+  g.save(); g.clip(body); F(g, rr(20, 34, 76, 14, 2), 'rgba(90,0,90,.35)'); R(g, 30, 16, 52, 3.5, 'rgba(255,255,255,.65)', 2); g.restore(); S(g, body, INK, 4);
+  R(g, 54, 22, 35, 10, WY, 3); label(g, 'KARGO', 71.5, 27.5, 7.2, DR, 'center', INK, 0);
+  // anten
+  S(g, line([[70, 13], [76, 2]]), INK, 2.5); F(g, oval(76, 2, 3.2), YL); S(g, oval(76, 2, 3.2), INK, 1.6);
+  // tek kızgın kamera gözü
+  cel(g, oval(32, 30, 15, 15), { fill: '#e9e2f8', shade: '#a995d2', light: '#fff', lw: 4, d: 4 });
+  F(g, oval(30, 31, 10), INK); F(g, oval(29, 31, 7), DR); F(g, oval(28, 31, 3.6), YL); F(g, oval(26, 28, 2.2), '#fff');
+  cel(g, poly([[13, 15], [49, 25], [47, 31], [15, 23]]), { fill: '#4b2c78', light: '#7c55ac', lw: 3, d: 3 });
 });
-function courier(g, o, t) {
-  const bob = Math.sin(t * 14 + (o.seed || 0) * 9) * 2.5, x = o.x, y = o.y + bob, f = Math.sin(t * 40);
-  for (let i = 7; i >= 0; i--) { // duman izi
-    const k = (t * 2.2 + i / 8) % 1, px = x + 138 + k * 130, py = o.y + 49 + Math.sin(i * 2.6 + t * 3) * 8 * k - k * 14, r = 6 + k * 15;
-    g.globalAlpha = .75 * (1 - k); F(g, oval(px, py, r), '#b59cd0'); F(g, oval(px - r * .2, py - r * .25, r * .65), '#f4e6f2'); g.globalAlpha = 1;
-  }
-  aura(g, x + 55, y + 35, 80, t);
-  glow(g, x + 122, y + 49, 34, '#ffb000', .8);
-  cel(g, blob([[113, 38], [134 + f * 7, 42], [156 + f * 12, 49], [134 - f * 6, 56], [113, 60]].map(p => [p[0] + x, p[1] + y]), .6), { fill: '#ff6a1f', lw: 3.5 });
-  F(g, blob([[x + 114, y + 43], [x + 138 - f * 8, y + 49], [x + 114, y + 55]], .7), '#ffe84a');
-  put(g, courierS(), x, y);
-  F(g, oval(x + 118, y + 49, 6 + f * 2, 9 + f * 2), '#fff6c0');
-  wheel(g, x + 18, y + 64, 11, -t * 20); wheel(g, x + 82, y + 64, 11, -t * 20);
-  for (let i = 0; i < 3; i++) { const k = (t * 3 + i / 3) % 1; R(g, x + 120 + k * 60, y + 16 + i * 26, 26 * (1 - k), 3, 'rgba(255,255,255,.75)', 2); }
+const parcelS = () => sprite('h-parcel', 70, 40, 35, 6, g => {
+  cel(g, rr(-23, 0, 46, 25, 3), { fill: '#e0a866', shade: '#b0743e', light: '#ffd9a0', lw: 3.5, d: 5 });
+  R(g, -4, 1.5, 8, 22, '#f6d79a'); R(g, -20, 7, 40, 11, WY, 2); label(g, 'HIZLI KARGO', 0, 13, 6.4, DR, 'center', INK, 0);
+  S(g, line([[-18, 22], [-14, 20], [-11, 23]]), '#8a5a30', 1.4);
+});
+function rotor(g, x, y, t, phase, a) {
+  g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.ellipse(x, y, 19, 4, 0, 0, TAU); g.fill();
+  const w = 19 * Math.max(.2, Math.abs(Math.cos(t * 41 + phase)));
+  S(g, line([[x - w, y], [x + w, y]]), INK, 5); S(g, line([[x - w + 1, y], [x + w - 1, y]]), '#e9e2f8', 2);
+  F(g, oval(x, y, 2.8), YL);
+}
+/** Kargo dronu: (o.x,o.y) sol üst, ~110x70, sağdan sola uçar */
+export function drawDrone(g, o, t) {
+  const s = (o.seed || 0) * 9, x = o.x + Math.sin(t * 47 + s) * .8, y = o.y + Math.sin(t * 9 + s) * 2.5;
+  aura(g, x + 55, y + 36, 78, t);
+  rotor(g, x + 30, y + 8, t, 1.3, .3); rotor(g, x + 80, y + 8, t, 2.9, .3);
+  put(g, droneS(), x, y);
+  put(g, parcelS(), x + 55, y + 46, Math.sin(t * 6 + s) * .12);
+  rotor(g, x + 8, y + 13, t, 0, .5); rotor(g, x + 102, y + 13, t, 2, .5);
+  if (Math.sin(t * 14 + s) > .2) glow(g, x + 28, y + 31, 16, '#ffd21e', .9);
+  for (let i = 0; i < 3; i++) { const k = (t * 3 + i / 3) % 1; R(g, x + 112 + k * 54, y + 18 + i * 15, 24 * (1 - k), 2.6, 'rgba(255,255,255,.8)', 2); } // vızıltı izi
 }
 
 /* ---------- Kızgın martı ---------- */
@@ -341,6 +346,7 @@ function crane(g, o, t) {
 
 /* ---------- Tablo ---------- */
 const hz = (w, h, place, hits, draw, extra) => ({ w, h, place, hits, draw, hitsFor: () => hits, ...extra });
+export const DRONE = hz(110, 70, 'air', [{ x: 16, y: 14, w: 76, h: 30 }, { x: 36, y: 44, w: 38, h: 22 }], drawDrone);
 export const HAZARDS = {
   barrier: hz(100, 150, 'floor', [{ x: 8, y: 52, w: 84, h: 94 }, { x: 32, y: 14, w: 36, h: 38 }], barrier),
   scaffold: hz(100, 230, 'floor', [{ x: 8, y: 38, w: 84, h: 188 }, { x: 42, y: 8, w: 38, h: 30 }], scaffold),
@@ -348,7 +354,7 @@ export const HAZARDS = {
   laundry: hz(150, 190, 'hang', [{ x: 14, y: 30, w: 86, h: 142 }, { x: 100, y: 30, w: 42, h: 114 }], laundry),
   sign: hz(120, 230, 'hang', [{ x: 20, y: 40, w: 76, h: 166 }, { x: 44, y: 0, w: 34, h: 40 }], sign),
   wires: hz(200, 200, 'air', [], wires, { hitsFor: wireHits }),
-  courier: hz(110, 70, 'air', [{ x: 10, y: 24, w: 92, h: 42 }, { x: 30, y: 4, w: 70, h: 22 }], courier),
+  courier: DRONE,
   gull: hz(70, 55, 'air', [{ x: 4, y: 14, w: 54, h: 30 }], gull),
   crane: hz(110, 248, 'hang', [], crane, { hitsFor: craneHitsFor })
 };
@@ -363,8 +369,11 @@ const warnS = kind => sprite('warn' + kind, 100, 80, 50, 40, g => {
     cel(g, blob([[-19, -10], [-6, -6], [0, 2], [8, -9], [20, -13], [14, 1], [5, 11], [-6, 10], [-11, 1]], .5), { fill: '#fff', shade: '#cdbbe8', lw: 3, d: 3 });
     F(g, poly([[-8, 4], [-20, 8], [-7, 10]]), '#ff8a2a'); F(g, oval(-3, 5, 1.8), INK); S(g, line([[-8, 0], [1, 3]]), INK, 2);
   } else {
-    cel(g, rr(2, -14, 15, 14, 3), { fill: DR, lw: 2.5 }); cel(g, blob([[-17, -2], [-9, -4], [-4, 6], [8, 0], [18, 3], [16, 9], [-12, 9]], .4), { fill: MG, lw: 2.5 });
-    [-10, 12].forEach(x => cel(g, oval(x, 11, 5.5), { fill: '#4b2c78', lw: 2.5 })); limb(g, [[-13, -2], [-15, -12], [-10, -13]], 2, INK, INK, 0);
+    limb(g, [[-15, -5], [15, -5]], 3, '#4b2c78', INK, 1.5);
+    [-15, 15].forEach(x => { cel(g, oval(x, -9, 9, 2.6), { fill: '#e9e2f8', lw: 2 }); F(g, rr(x - 2.5, -9, 5, 6, 1.5), INK); });
+    cel(g, blob([[-11, -6], [0, -10], [11, -6], [8, 4], [-8, 4]], .5), { fill: MG, shade: MGD, lw: 2.5, d: 3 });
+    F(g, oval(-3, -3, 5), '#fff'); F(g, oval(-4, -2.5, 2.8), DR); S(g, line([[-10, -10], [3, -5]]), INK, 2.6);
+    cel(g, rr(-8, 6, 16, 11, 2), { fill: '#e0a866', shade: '#b0743e', lw: 2, d: 3 }); R(g, -1.5, 7, 3, 9, '#f6d79a');
   }
 });
 export function drawWarn(g, x, y, k, t, kind = 'courier') {
@@ -536,7 +545,7 @@ export function drawVehicle(g, v) {
 }
 
 export function bakeProps() {
-  barrierS(); scaffoldS(); kioskS(); laundryS(); signS(); insulator(); courierS(); crateS(); dolmusS(); wingS();
+  barrierS(); scaffoldS(); kioskS(); laundryS(); signS(); insulator(); droneS(); parcelS(); crateS(); dolmusS(); wingS();
   zoomed(1.25, () => { warnS('courier'); warnS('gull'); });
   for (let i = 0; i < 8; i++) gullS(i);
   for (let i = 0; i < COIN_N; i++) coinS(i);

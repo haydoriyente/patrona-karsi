@@ -3,6 +3,7 @@ import { PAL, getRes, zoomed, clamp, cel, oval, blob, limb, rnd } from './gfx.js
 import { drawFace, DEFAULT_FACE, OPTIONS, setOption, getOption } from './boss/face.js';
 import { PICKUPS } from './street.js';
 import { audio } from './audio.js';
+import { CHAPTERS } from './chapters.js';
 import { save, store, UPGRADES, missions, missionStat, rollMissions } from './save.js';
 
 const $ = id => document.getElementById(id);
@@ -11,7 +12,7 @@ const LINES = ['Saat 08:47. Metrobüs yine dolu.', 'Bugün "kısa bir toplantı"
 export function createUI(game) {
   let screen = '', faceT = 0, exprI = 0, fromE = 'smug', curE = 'smug', busy = false, res = null, toastT = 0;
   const face = () => save.face || DEFAULT_FACE;
-  const show = id => { for (const s of ['menu', 'boss', 'shop', 'missions', 'end']) $(s).hidden = s !== id; screen = id; $('pauseBtn').hidden = !!id; };
+  const show = id => { for (const s of ['menu', 'boss', 'chapters', 'shop', 'missions', 'end']) $(s).hidden = s !== id; screen = id; $('pauseBtn').hidden = !!id; $('mute').hidden = id !== 'menu'; };
   const tap = f => () => { audio.unlock(); audio.play('click'); f(); };
   const icon = (k, s = 150) => { const c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d'); g.scale(s / 60, s / 60); g.translate(30, 30); zoomed(s / 60 / getRes(), () => PICKUPS[k].draw(g, 0, 0, 0)); return c; };
 
@@ -19,12 +20,18 @@ export function createUI(game) {
     show('menu'); audio.music('menu'); $('menuLine').textContent = save.best ? `Rekor ${save.best} m   Jeton ${save.coins}` : LINES[rnd(LINES.length) | 0];
     $('bossTag').textContent = save.face ? 'Patronun' : 'Patronunu yarat';
   }
-  function play(o = {}) { show(''); const gift = save.gift; save.gift = null; save.runs++; store(); /* üst üste kaybedene gizli destek: darbe en çok %30 hafifler */
+  function play(o = {}) { show(''); $('mute').hidden = true; const gift = save.gift; save.gift = null; save.runs++; store(); /* üst üste kaybedene gizli destek: darbe en çok %30 hafifler */
     game.start({ ease: Math.min(.3, save.loss * .06), upgrades: save.up, face: face(), quick: save.runs > 2, gift, ...o }); }
-  $('play').onclick = tap(() => play({ boss: location.hash === '#patron' }));
+  /* test kısayolları: #bolum3, #patron, #patron3, #final */
+  const jump = () => { const m = /^#(bolum|patron|final)(\d?)$/.exec(location.hash); if (!m) return {}; if (m[1] === 'bolum') return { chapter: Math.min(4, Math.max(0, +m[2] - 1)) }; if (m[1] === 'final') return { chapter: 4, boss: 2 }; return { chapter: m[2] ? Math.min(4, +m[2] - 1) : 0, boss: 1 }; };
+  if (location.hash === '#hepsi' && save.ch < 4) { save.ch = 4; store(); }
+  $('play').onclick = tap(() => play(jump()));
+  $('toChapters').onclick = tap(() => {
+    $('chList').replaceChildren(...CHAPTERS.map((c, i) => { const b = document.createElement('button'), ok = i <= save.ch; b.className = 'chap'; b.disabled = !ok; b.innerHTML = `<i style="background-image:url(thumbs/${i + 1}.jpg)"><em>${i + 1}</em></i><b>${c.title}</b><small>${ok ? c.clock + (c.boss ? ' · patronlu' : '') : 'Önce ' + i + '. bölümü geç'}</small>`; b.onclick = tap(() => play({ chapter: i })); return b; })); show('chapters');
+  });
   $('toShop').onclick = tap(() => { shop(); show('shop'); }); $('toMissions').onclick = tap(() => { misList($('misList')); show('missions'); }); $('toBoss').onclick = tap(() => { editor(); show('boss'); });
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = tap(menu));
-  const mute = () => { save.muted = !save.muted; audio.setMuted(save.muted); store(); muteTxt(); }, muteTxt = () => ['mute', 'mute2'].forEach(i => $(i).textContent = save.muted ? 'Ses kapalı' : 'Ses açık');
+  const mute = () => { save.muted = !save.muted; audio.setMuted(save.muted); store(); muteTxt(); }, muteTxt = () => { $('mute2').textContent = save.muted ? 'Ses kapalı' : 'Ses açık'; $('mute').classList.toggle('muted', save.muted); };
   $('mute').onclick = $('mute2').onclick = tap(mute); muteTxt();
 
   /* ---- Dükkân ve görevler ---- */
@@ -39,6 +46,8 @@ export function createUI(game) {
   }
   const misList = el => el.replaceChildren(...missions().map(m => { const d = document.createElement('div'), ok = m.p >= m.n; d.className = 'item mis' + (ok ? ' ok' : ''); d.innerHTML = `<div>${m.t}<div class="prog"><i style="width:${m.p / m.n * 100}%"></i></div></div><b>${ok ? 'Tamam' : '+' + m.r}</b>`; return d; }));
   function toast(html) { const t = $('toast'); t.innerHTML = html; t.classList.add('on'); toastT = 2.4; }
+  /** Yeni bölüme ulaşıldı: kilidi açılır */
+  const chapter = n => { if (n > save.ch) { save.ch = n; toast(`${n + 1}. bölüm açıldı: <b>${CHAPTERS[n].title}</b>`); } store(); };
   const stat = (k, v, inc) => missionStat(k, v, inc).forEach(m => { audio.play('mission'); toast(`Görev tamam: ${m.t} <b>+${m.r}</b>`); });
 
   /* ---- Patron yaratma ---- */
@@ -71,15 +80,15 @@ export function createUI(game) {
   /* ---- Sonuç ve kahve falı ---- */
   function end(r) {
     res = r; const rec = r.meters > save.best && save.runs > 1; save.best = Math.max(save.best, r.meters); save.coins += r.coins; if (r.won) save.wins++; save.loss = r.won ? 0 : save.loss + 1; store(); show('end');
-    $('endTitle').textContent = r.won ? 'Paydos!' : r.atBoss ? 'Mesaiye kaldın' : 'Geç kaldın'; if (rec) audio.play('record');
-    $('endLine').textContent = r.won ? `Patronu ${r.loop + 1}. kez yendin. Yarın daha sinirli gelecek.` : r.atBoss ? `Patronun %${r.bossHp} gücü kalmıştı.` : `Patrona ${r.left} saniye kalmıştı.` + (rec ? ' Yeni rekor!' : '');
+    if (r.won) { save.fin++; store(); } $('endTitle').textContent = r.won ? 'Mesai bitti!' : r.atBoss ? 'Mesaiye kaldın' : 'Geç kaldın'; if (rec) audio.play('record');
+    $('endLine').textContent = r.won ? `İzin onaylandı. Yarın patron daha sinirli gelecek.` : `${r.n + 1}. bölüm, ${r.title}. ` + (r.atBoss ? `Patronun %${r.bossHp} gücü kalmıştı.` : `${CHAPTERS[r.n].boss ? 'Patrona' : 'Sonraki bölüme'} ${r.left} saniye kalmıştı.`) + (rec ? ' Yeni rekor!' : '');
     count($('endM'), r.meters); count($('endC'), r.coins); misList($('endMis')); fal(); buttons();
   }
   const count = (el, n) => { const t0 = performance.now(); (function f() { const k = clamp((performance.now() - t0) / 700, 0, 1); el.textContent = Math.round(n * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(f); })(); };
   function buttons() {
     const mk = (t, c, f) => { const b = document.createElement('button'); b.className = 'btn ' + c; b.textContent = t; b.onclick = tap(() => { rollMissions(); f(); }); return b; }, out = [];
-    if (res.won) out.push(mk('Ertesi güne geç', 'red', () => play({ loop: res.loop + 1, carry: { ...res.carry, coins: 0 }, quick: true })));
-    else { out.push(mk('Yeniden dene', 'red', () => play({ quick: true }))); if (res.atBoss) out.push(mk('Patrona dön', 'yellow', () => play({ boss: true, loop: res.loop }))); }
+    if (res.won) out.push(mk('Ertesi güne başla', 'red', () => play({ loop: res.loop + 1, carry: { ...res.carry, coins: 0 }, quick: true })));
+    else { out.push(mk(res.n ? 'Bölümü yeniden dene' : 'Yeniden dene', 'red', () => play({ quick: true, chapter: res.n, loop: res.loop }))); if (res.atBoss) out.push(mk('Patrona dön', 'yellow', () => play({ boss: res.giant ? 2 : 1, chapter: res.n, loop: res.loop }))); }
     out.push(mk('Ana menü', '', () => { game.quit(); menu(); })); const row = document.createElement('div'); row.className = 'row'; row.append(...out.slice(1)); $('endBtns').replaceChildren(out[0], row);
   }
   function fal() {
@@ -115,5 +124,5 @@ export function createUI(game) {
     const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const s = c.width / 285; g.setTransform(s, 0, 0, s, c.width / 2, c.height * (screen === 'menu' ? .45 : .5) + Math.sin(t * 2) * 5 * s); g.lineJoin = g.lineCap = 'round';
     zoomed(s / getRes(), () => drawFace(g, face(), { expr: curE, from: fromE, k: clamp(faceT / .35, 0, 1), look: { x: Math.sin(t * .9) * .7, y: Math.sin(t * .6) * .3 }, mouth: curE === 'shout' ? .5 + .5 * Math.sin(t * 13) : 0, blink: t % 3.4 < .13 ? 1 : 0, t }));
   }
-  return { menu, end, stat, frame, show, get busy() { return busy; } };
+  return { menu, end, stat, chapter, frame, show, get busy() { return busy; } };
 }

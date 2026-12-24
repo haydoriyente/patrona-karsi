@@ -7,7 +7,7 @@ import { save, store } from './save.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('game'), g = cv.getContext('2d', { alpha: false });
 let sc = 1, res = 2, quality = 1, ui, paused = false, raf = 0, key = '';
-const game = createGame({ stat: (...a) => ui.stat(...a), end: r => ui.end(r) });
+const game = createGame({ stat: (...a) => ui.stat(...a), chapter: n => ui.chapter(n), end: r => ui.end(r) });
 
 function resize() {
   const iw = innerWidth, ih = innerHeight, rot = ih > iw * 1.05, w = rot ? ih : iw, h = rot ? iw : ih;

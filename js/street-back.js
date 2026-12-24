@@ -526,7 +526,7 @@ function each(row, off, W, pad, fn) {
 
 export function bakeBack(W) {
   dropSprites('st-sky'); dropSprites('st-mood');
-  sky(W); moodLay(W); far(); ferry(); pave(); tram(); lamp(); pole(); tree(0); tree(1); shaft(); bollard(); frontPost();
+  sky(W); moodLay(W); far(); ferry(); pave(); tram(); lamp(); pole(); tree(0); tree(1); shaft(); bollard(); 
   for (let i = 0; i < 3; i++) cloud(i);
   for (let i = 0; i < 5; i++) litter(i);
   seaView(); for (let i = 0; i < 12; i++) house(i);
@@ -657,18 +657,7 @@ const frontSpr = v => sprite('st-front' + v, 240, 100, 120, 50, g => {
   }
 });
 // hızla geçen ön plan direği: yatay bulaşık izle pişirilir, yarı saydam
-const frontPost = () => sprite('st-fpost', 110, 580, 55, 560, g => {
-  for (let i = -5; i <= 5; i++) {
-    g.save(); g.translate(i * 2.2, 0); g.globalAlpha = .26 * (1 - Math.abs(i) / 7);
-    R(g, -6, -440, 12, 450, '#2e1450'); R(g, -12, -36, 24, 46, '#2e1450', 5); R(g, -10, -450, 20, 14, '#2e1450', 5);
-    L(g, [[0, -446], [4, -478], [28, -470]], '#2e1450', 7);
-    F(g, poly([[16, -470], [40, -470], [35, -446], [21, -446]]), '#ffd090'); R(g, 14, -478, 28, 9, '#2e1450', 4);
-    g.restore();
-  }
-});
 export function drawFront(g, W, scroll, t) {
-  const fs = scroll * 1.7;
-  for (let n = Math.floor(fs / 5200) - 1; n * 5200 - fs < W + 200; n++) put(g, frontPost(), n * 5200 + 900 + hash(n + 91) * 1800 - fs, 540, 0, 1, 1, .62);
   const s = scroll * 1.45;
   for (let n = Math.floor(s / 760) - 1; n * 760 - s < W + 140; n++) {
     if (hash(n + 61) < .25) continue;

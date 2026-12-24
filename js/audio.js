@@ -1,19 +1,13 @@
-// Patrona Karşı — ses ve müzik. Saf WebAudio, dosyasız. Tüm müzik özgündür.
-// Makam rengi: La hicaz (La Sib Do# Re Mi Fa Sol) + La kürdi (Do naturel).
+// Patrona Karşı — ses motoru ve oyun arayüzü. Saf WebAudio, dosyasız.
+// Besteler: audio-tracks.js, efektler: audio-sfx.js
+import { CHORD, TRACKS, stepDur, playStep } from './audio-tracks.js';
+import { SFX, TRIM, MIN_GAP, BEDS, ENGINES, makeBed } from './audio-sfx.js';
+export { TRACKS, stepDur, playStep, SFX, TRIM, BEDS, ENGINES, makeBed };
 
 const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
 const MUSIC_GAIN = 0.4, SFX_GAIN = 0.95, MAX_MUSIC = 36, MAX_SFX = 24;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, +x || 0));
 const hz = m => 440 * 2 ** ((m - 69) / 12);
-const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const midi = s => SEMI[s[0]] + (s[1] === '#' ? 1 : s[1] === 'b' ? -1 : 0) + 12 * (+s.at(-1) + 1);
-const bar = s => s.trim().split(/\s+/).map(x => x === '.' ? 0 : midi(x));
-const CHORD = {
-  A: ['A3', 'C#4', 'E4'], Bb: ['Bb3', 'D4', 'F4'], Gm: ['G3', 'Bb3', 'D4'], Dm: ['A3', 'D4', 'F4'],
-  F: ['A3', 'C4', 'F4'], C: ['G3', 'C4', 'E4'], Am: ['A3', 'C4', 'E4'],
-};
-for (const k in CHORD) CHORD[k] = CHORD[k].map(midi);
-const ROOT = { A: 33, Bb: 34, Gm: 31, Dm: 38, F: 29, C: 36, Am: 33 };
 
 // ---------- Ses motoru (canlı veya Offline bağlamda çalışır) ----------
 export function createRig(ctx) {
@@ -218,418 +212,56 @@ export function createRig(ctx) {
       tone(b, t, { f: 720, f2: 560, dur: 0.04, type: 'triangle', vol: v * 0.5 });
     },
   };
+  Object.assign(I, {
+    bell(b, t, m, dur, vol = 0.08) { // imza çanı
+      const f = note(m);
+      for (const [k, v] of [[1, 1], [2, 0.35], [3.01, 0.12]]) tone(b, t, { f: f * k, dur: dur * (k > 2 ? 0.5 : 1), vol: vol * v, rvb: 0.4, dly: 0.2 });
+    },
+    ep(b, t, m, dur, vol = 0.1, cents = 0) { // elektrik piyano; cents: akort bozulması
+      const f = note(m), det = [cents, cents + 7];
+      tone(b, t, { f, dur, vol, det, rvb: 0.25, hold: 0.3 });
+      tone(b, t, { f: f * 2, dur: dur * 0.5, type: 'triangle', vol: vol * 0.35, det });
+    },
+    horn(b, t, m, dur, vol = 0.06) { // araba kornası: iki ses birlikte
+      for (const k of [m, m + 3]) tone(b, t, { f: note(k), dur, type: 'square', vol, a: 0.012, lp: 3200, hold: 0.85 });
+    },
+    beep(b, t, m, vol = 0.04) { tone(b, t, { f: note(m), dur: 0.045, vol, hold: 0.7 }); },
+    wheel(b, t, v = 0.2) { // ray eki: tok vuruş + metal tık
+      tone(b, t, { f: 170, f2: 80, dur: 0.07, type: 'triangle', vol: v });
+      noise(b, t, { dur: 0.04, f: 1800, q: 2, vol: v * 0.8, rvb: 0.15 });
+    },
+    dub(b, t, chord, dur, vol = 0.05) {
+      for (const m of CHORD[chord]) tone(b, t, { f: note(m), dur, type: 'sawtooth', vol, lp: 2400, lp2: 500, q: 3, dly: 0.7, rvb: 0.4 });
+    },
+    clar(b, t, m, dur, from = 0, vol = 0.12) { // klarnet: kare + süzülme + vibrato
+      const f = note(m), s = from ? note(from) : f * 0.97;
+      tone(b, t, { f: s, f2: f, bend: 0.07, dur, type: 'square', vol: vol * 0.7, a: 0.018, lp: 2300, q: 1.6, vib: dur > 0.3 ? [5.6, f * 0.012] : 0, rvb: 0.3, hold: 0.75 });
+      tone(b, t, { f: s, f2: f, bend: 0.07, dur, type: 'triangle', vol: vol * 0.6, a: 0.018, hold: 0.75 });
+    },
+    accord(b, t, chord, dur, vol = 0.024) { // akordeon: titrek çift dil
+      for (const m of CHORD[chord]) tone(b, t, { f: note(m + 12), dur, type: 'sawtooth', vol, a: 0.04, det: [-11, 11], trem: 5.5, lp: 2600, hold: 0.7 });
+    },
+    choir(b, t, chord, dur, vol = 0.04) { // koro benzeri: formant süzgeçli testereler
+      for (const m of CHORD[chord]) {
+        const f = note(m + 12);
+        tone(b, t, { f, dur, type: 'sawtooth', vol, a: 0.18, det: [-16, 0, 15], lp: 1100, q: 5, vib: [4.8, f * 0.008], rvb: 0.6, hold: 0.75 });
+      }
+    },
+    metal(b, t, v = 0.12) { // örs / kablo darbesi
+      for (const f of [523, 1307, 2093]) tone(b, t, { f, dur: 0.11, type: 'square', vol: v * 0.35, lp: 5000, rvb: 0.25 });
+      noise(b, t, { dur: 0.05, f: 2800, q: 2, vol: v });
+    },
+  });
   I.hz = note;
   Object.assign(rig, { gain, filt, tone, noise, I, makeOut, musicBus, noiseBuf, mute: master, note, rnd });
   return rig;
 }
 
-// ---------- Müzik ----------
-const RUN_A = [
-  'A4 . A4 Bb4 C#5 . Bb4 . A4 . . E4 A4 . . .', 'Bb4 . Bb4 C#5 D5 . C#5 . Bb4 . A4 . Bb4 . . .',
-  'C#5 . C#5 D5 E5 . D5 C#5 Bb4 . . . C#5 . D5 .', 'E5 . . D5 C#5 . Bb4 . A4 . . . . . E5 .',
-  'A4 . A4 Bb4 C#5 . E5 . F5 . E5 . C#5 . . .', 'D5 . D5 F5 E5 . D5 . C#5 . Bb4 . D5 . . .',
-  'G5 . F5 E5 D5 . Bb4 . D5 . E5 . F5 . G5 .', 'E5 . C#5 . Bb4 C#5 Bb4 . A4 . . . A4 . . .',
-].map(bar);
-const RUN_B = [
-  'F5 . . D5 F5 . G5 . A5 . . . F5 . D5 .', 'E5 . . C5 E5 . F5 . G5 . . . E5 . C5 .',
-  'D5 . . Bb4 D5 . E5 . F5 . E5 . D5 . Bb4 .', 'C#5 . D5 . E5 . . . C#5 . Bb4 . A4 . . .',
-  'F5 F5 . D5 F5 . G5 . A5 . G5 . F5 . D5 .', 'E5 E5 . C5 E5 . G5 . F5 . E5 . D5 . C5 .',
-  'D5 . Bb4 . D5 . F5 . E5 . D5 . C#5 . Bb4 .', 'A4 . C#5 . E5 . G5 . F5 E5 D5 C#5 Bb4 . A4 .',
-].map(bar);
-const RUN_CH = 'A Bb A A A Bb Gm A Dm C Bb A Dm C Bb A'.split(' ');
-// trance: kendi yazdığımız iki ölçülük döngü bas + seyrek, süslü ezgi [adım, nota, uzunluk, kaynak]
-const OST = [
-  'A2 . . E2 . . G2 . A2 . . . Bb2 . G2 .', 'A2 . . E2 . . D2 . C#2 . . D2 E2 . . .',
-].map(bar);
-const phrase = s => s.split(',').map(x => x.trim().split(' ')).map(([at, n, len, from]) => [+at, midi(n), +len, from && midi(from)]);
-const LEAD = [
-  '0 E5 7 D5, 8 F5 1, 9 E5 5', '2 C#5 2, 4 D5 2, 6 C#5 1, 7 Bb4 2, 9 A4 6 Bb4',
-  '0 A4 3 G4, 6 C#5 2, 8 E5 8 C#5', '4 G5 2, 6 F5 1, 7 E5 1, 8 D5 6 E5',
-  '0 A5 9 E5, 12 G5 2, 14 F5 2', '0 E5 3 F5, 4 D5 2, 6 E5 1, 7 D5 1, 8 C#5 7',
-  '0 Bb4 4 A4, 4 C#5 2, 6 E5 2, 8 G5 7 F5', '0 F5 1, 1 E5 3, 4 D5 2 E5, 6 C#5 2, 8 Bb4 2 C#5, 10 A4 6 Bb4',
-].map(phrase);
-// boss saldırı ezgisi (theremin), [adım, nota, uzunluk, kaynak]
-const ALIEN = [
-  '0 A5 6 E5, 8 Bb5 6', '0 A5 4, 6 E5 2, 8 C#6 7 A5',
-  '0 D6 6 A5, 8 C#6 4, 12 Bb5 3', '0 A5 3, 4 Bb5 3, 8 C#6 3, 12 E6 4 C#6',
-].map(phrase);
-
-const MENU_M = [
-  'A4 . . . C5 . D5 . E5 . . . . . D5 .', 'C5 . . . Bb4 . . . A4 . . . . . . .',
-  'F4 . . . A4 . Bb4 . C5 . . . D5 . C5 .', 'Bb4 . . . . . A4 . G4 . . . E4 . . .',
-].map(bar);
-const MENU_CH = 'Am Gm F C Am Gm Bb Am'.split(' ');
-const WIN_JINGLE = [
-  'A4 . C#5 . E5 . A5 . . . E5 . A5 . . .', 'Bb5 . . A5 . . G5 . A5 . . . . . . .',
-].map(bar);
-const WIN_M = [
-  'C#5 . . . E5 . . . D5 . . . Bb4 . . .', 'C#5 . . . . . . . A4 . . . . . . .',
-  'D5 . . . F5 . . . E5 . . . D5 . . .', 'E5 . . . . . C#5 . A4 . . . . . . .',
-].map(bar);
-const WIN_CH = 'A Bb A A Dm Bb A A'.split(' ');
-
-export const TRACKS = {
-  run: {
-    bpm: 132, swing: 0.1,
-    step({ I }, b, i, t, x, d) {
-      const s = i % 16, n = (i / 16 | 0) % 16, ch = RUN_CH[n], B = n >= 8;
-      const m = (B ? RUN_B : RUN_A)[n % 8][s];
-      if (s === 0 || s === 8 || s === 10 || (B && (s === 4 || s === 12))) I.kick(b, t, 0.34);
-      if (s === 4 || s === 12) I.snare(b, t, x > 0.25 ? 0.22 : 0.15);
-      // düm tek: maksum kalıbı
-      if (s === 0 || s === 8) I.dum(b, t, 0.2);
-      if (s === 2 || s === 6 || s === 12) I.tek(b, t, 0.15);
-      // funk bas: kök, oktav, senkop
-      const bs = [0, -1, -1, 0, -1, -1, 12, -1, 0, -1, 0, -1, -1, 7, 12, 10][s];
-      if (bs >= 0) I.bass(b, t, ROOT[ch] + (bs === 10 ? (ch === 'Gm' || ch === 'Dm' ? 10 : 12) : bs), d * (bs ? 1 : 1.8));
-      if (s === 2 || s === 6 || s === 11 || s === 14) I.stab(b, t, ch, d * 0.9, x > 0.5 ? 0.052 : 0.04);
-      if (m) I.pluck(b, t, m, 0.5);
-      if (x > 0.25) I.hat(b, t, s % 4 === 2 ? 0.11 : s % 2 ? 0.035 : 0.06, s % 4 === 2 ? 0.07 : 0.03);
-      if (x > 0.5) {
-        if (s === 3 || s === 7 || s === 10 || s === 15) I.tek(b, t, 0.07);
-        if (n % 4 === 3 && s >= 12) I.tek(b, t + d / 2, 0.11);
-        if (s === 0 && n % 2 === 0) I.pad(b, t, ch, d * 30, 0.015);
-      }
-      if (x > 0.75) {
-        if (m && s % 2 === 0) I.pluck(b, t, m - 12, 0.2);
-        if (s === 14 && n % 8 === 7) for (let k = 0; k < 4; k++) I.snare(b, t + k * d / 2, 0.08 + k * 0.04);
-        if (s === 0 && n % 4 === 0) I.brass(b, t, ROOT[ch] + 24, d * 5, 0.05);
-      }
-    },
-  },
-  trance: {
-    bpm: 108, swing: 0.14, glide: 32, // ilk iki ölçüde önceki parçanın hızından süzülür
-    step({ I, tone, noise }, b, i, t, x, d) {
-      const s = i % 16, bars = i / 16 | 0, n = bars % 8, lvl = bars < 16 ? bars : 8 + (bars - 16) % 8;
-      const o = OST[n % 2][s];
-      if (o) I.bass(b, t, o, d * 2.6, 0.2);
-      // kuru, sabit davul
-      if (s === 0 || s === 7 || s === 10) I.kick(b, t, s ? 0.26 : 0.34);
-      if (s === 4 || s === 12) noise(b, t, { dur: 0.09, f: 1500, q: 0.9, vol: 0.2 });
-      if (s % 2 === 0) I.hat(b, t, s % 4 ? 0.07 : 0.04, 0.025);
-      if (lvl >= 2) {
-        if (s % 2) I.hat(b, t, 0.022, 0.05); // çalkalayıcı
-        if (s === 14) I.tek(b, t, 0.08);
-      }
-      if (s === 0 && n % 2 === 0) I.drone(b, t, lvl >= 8 && n >= 4 ? 46 : 45, d * 31, 0.012 + Math.min(lvl, 14) * 0.0014);
-      if (lvl >= 4) for (const [at, m, len, from] of LEAD[n]) if (at === s) {
-        I.lead(b, t, m, d * len * 1.05, from);
-        if (lvl >= 12) I.pluck(b, t, m - 12, 0.16);
-      }
-      if (lvl >= 6 && (s === 3 || s === 11)) I.dum(b, t, 0.13);
-      if (lvl >= 8 && (s === 6 || s === 9 || s === 15)) I.tek(b, t, 0.07);
-      if (lvl >= 10 && s % 4 === 2) I.pluck(b, t, s === 14 ? 70 : 69, 0.13, 0.2);
-      if (lvl >= 12) { // gerilim: tırmanan nefes + saat
-        if (s % 4 === 0) I.type(b, t, 0.05);
-        if (s === 0 && n % 2 === 0) noise(b, t, { dur: d * 31, f: 300, f2: 4200, q: 3, vol: 0.05, a: d * 28 });
-      }
-    },
-  },
-  boss: {
-    bpm: 142, swing: 0, gain: 1.35,
-    step({ I, noise, tone }, b, i, t, x, d) {
-      const s = i % 16, n = (i / 16 | 0) % 8;
-      if (s === 0 || b.full === undefined) b.full = x >= 0.7; // durum ölçü başında değişir
-      if (!b.full) { // sinsi takip
-        if (s === 0 && n % 2 === 0) { I.drone(b, t, 33, d * 34, 0.09); I.drone(b, t, n % 4 ? 46 : 45, d * 34, 0.05); }
-        if (s % 4 === 0) noise(b, t, { dur: 0.03, f: s % 8 ? 2100 : 3000, q: 9, vol: 0.3, rvb: 0.3 }); // saat
-        if (s === 0 && n % 2 === 1) { // nefes al - ver
-          noise(b, t, { dur: d * 7, f: 500, f2: 1100, q: 2.5, vol: 0.14, a: d * 5, rvb: 0.3 });
-          noise(b, t + d * 8, { dur: d * 7, f: 900, f2: 350, q: 2.5, vol: 0.11, a: d, rvb: 0.3 });
-        }
-        if (s === 0 || (s === 3 && n % 2)) I.dum(b, t, s ? 0.14 : 0.22);
-        if (s === 10 && n % 4 === 2) { I.tek(b, t, 0.1); I.tek(b, t + d / 2, 0.06); }
-        if (s === 8 && n % 2 === 0) I.bass(b, t, n % 4 ? 34 : 33, d * 5, 0.13);
-        if (s === 4 && n === 5) I.theremin(b, t, 76, d * 10, 69, 0.045);
-        if (s === 8 && n === 3) I.phone(b, t, 0.022);
-        if (x > 0.35 && (s === 6 || s === 7) && n % 2) I.type(b, t, 0.05);
-        return;
-      }
-      if (s % 4 === 0 || s === 11) I.kick(b, t, 0.34);
-      if (s === 4 || s === 12) I.snare(b, t, 0.2);
-      if (s === 3 || s === 6 || s === 10) I.dum(b, t, 0.18);
-      I.type(b, t, s % 4 === 2 ? 0.1 : 0.05);
-      // trance döngüsü geri döner: bozuk ve ağır
-      const o = OST[n % 2][s];
-      if (o) {
-        I.growl(b, t, o - 12, d * 2.8, 0.17);
-        tone(b, t, { f: I.hz(o + 12), dur: d * 2, type: 'sawtooth', vol: 0.09, lp: 3000, lp2: 700, via: 'drv' });
-      }
-      if (s === 0 || (s === 7 && n % 2)) for (const m of n % 4 === 3 ? [58, 62, 65] : [57, 61, 64]) I.brass(b, t, m, d * 2.5, 0.04);
-      for (const [at, m, len, from] of ALIEN[n % 4]) if (at === s && n >= 2) I.theremin(b, t, m, d * len, from, 0.075);
-      if (s === 8 && n % 4 === 1) I.phone(b, t, 0.04);
-      if (s === 14 && n % 4 === 3) tone(b, t, { f: I.hz(100), dur: 0.5, vol: 0.09, rvb: 0.3 }); // satır sonu zili
-      if (s === 12 && n === 7) for (let k = 0; k < 8; k++) I.type(b, t + k * d / 2, 0.08 + k * 0.012);
-    },
-  },
-  menu: {
-    bpm: 98, swing: 0.18,
-    step({ I }, b, i, t, x, d) {
-      const s = i % 16, n = (i / 16 | 0) % 8, ch = MENU_CH[n], m = MENU_M[n % 4][s];
-      if (s === 0 || s === 10) I.kick(b, t, 0.24);
-      if (s === 4 || s === 12) I.tek(b, t, 0.14);
-      if (s === 6 || s === 8) I.dum(b, t, 0.16);
-      if (s % 2 === 0) I.hat(b, t, s % 4 ? 0.06 : 0.03);
-      if (s === 0 || s === 6 || s === 10) I.bass(b, t, ROOT[ch], d * (s ? 2 : 4), 0.2);
-      if (s === 14) I.bass(b, t, ROOT[ch] + 12, d * 1.5, 0.14);
-      if (s === 0) I.pad(b, t, ch, d * 15);
-      if (s === 3 || s === 11) I.stab(b, t, ch, d * 1.5, 0.022);
-      if (m) I.pluck(b, t, n < 4 ? m : m + 12, n < 4 ? 0.42 : 0.28, 0.65);
-    },
-  },
-  win: {
-    bpm: 112, swing: 0.12,
-    step({ I }, b, i, t, x, d) {
-      const s = i % 16;
-      if (i < 32) { // zafer cıngılı
-        const n = i / 16 | 0, m = WIN_JINGLE[n][s], ch = n ? 'Bb' : 'A';
-        if (m) { I.pluck(b, t, m, 0.34, 0.6); I.brass(b, t, m - 12, d * 3, 0.07); }
-        if (s % 4 === 0) { I.kick(b, t, 0.45); I.bass(b, t, n && s < 8 ? 34 : 33, d * 3); }
-        if (s % 8 === 4) I.snare(b, t);
-        if (s % 2) I.tek(b, t, 0.07);
-        if (i === 24) { I.pad(b, t, 'A', d * 10, 0.05); I.dum(b, t, 0.3); }
-        else if (s === 0) I.stab(b, t, ch, d * 6, 0.04);
-        return;
-      }
-      const k = i - 32, n = (k / 16 | 0) % 8, ch = WIN_CH[n], m = WIN_M[n % 4][s];
-      if (s === 0 || s === 8) I.kick(b, t, 0.3);
-      if (s === 4 || s === 12) I.tek(b, t, 0.11);
-      if (s === 10) I.dum(b, t, 0.14);
-      if (s % 2 === 0) I.hat(b, t, 0.03);
-      if (s === 0 || s === 8 || s === 11) I.bass(b, t, ROOT[ch], d * 3, 0.17);
-      if (s === 0) I.pad(b, t, ch, d * 15);
-      if (m) I.pluck(b, t, m, 0.24, 0.65);
-    },
-  },
-};
-
-export function stepDur(track, i = Infinity, from = 0) {
-  const { bpm, glide } = TRACKS[track];
-  return 15 / (from && i < glide ? from + (bpm - from) * i / glide : bpm);
-}
-export function playStep(rig, bus, track, i, t, intensity) {
-  const tr = TRACKS[track], d = stepDur(track);
-  tr.step(rig, bus, i, t + (i % 2 ? d * tr.swing : 0), intensity, d);
-}
-
-// ---------- Efektler: (rig, zaman, perde, şiddet, zincir) ----------
-const PENTA = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19, 20];
-export const SFX = {
-  coin(r, t, p, v, chain = 0) {
-    const f = r.note(81 + PENTA[Math.min(chain, PENTA.length - 1)]) * p;
-    r.tone(r.fx, t, { f, dur: 0.07, type: 'square', vol: 0.11 * v, lp: 6000 });
-    r.tone(r.fx, t + 0.05, { f: f * 1.5, dur: 0.2, type: 'square', vol: 0.11 * v, lp: 7000, rvb: 0.2 });
-  },
-  tea(r, t, p, v) { // bardak şıngırtısı + yudum
-    for (const [k, f] of [2350, 3140].entries()) r.tone(r.fx, t + k * 0.07, { f: f * p, dur: 0.25, vol: 0.14 * v, rvb: 0.3 });
-    for (let k = 0; k < 3; k++) r.tone(r.fx, t + 0.12 + k * 0.07, { f: (330 + k * 110) * p, f2: (600 + k * 150) * p, dur: 0.06, vol: 0.2 * v });
-  },
-  ammo(r, t, p, v) {
-    for (const k of [0, 0.075]) {
-      r.noise(r.fx, t + k, { dur: 0.04, f: 2600 * p, q: 3, vol: 0.45 * v });
-      r.tone(r.fx, t + k, { f: 520 * p, f2: 260 * p, dur: 0.05, type: 'square', vol: 0.12 * v });
-    }
-  },
-  shield(r, t, p, v) {
-    [69, 73, 76, 81].forEach((m, k) => r.tone(r.fx, t + k * 0.055, { f: r.note(m) * p, dur: 0.35, type: 'triangle', vol: 0.16 * v, det: [-8, 8], rvb: 0.4 }));
-  },
-  shieldBreak(r, t, p, v) {
-    r.noise(r.fx, t, { dur: 0.3, type: 'highpass', f: 3000 * p, vol: 0.3 * v, rvb: 0.4 });
-    for (const [k, f] of [1900, 1430, 990, 620].entries()) r.tone(r.fx, t + k * 0.045, { f: f * p, f2: f * p * 0.8, dur: 0.14, type: 'triangle', vol: 0.18 * v });
-  },
-  magnet(r, t, p, v) {
-    r.tone(r.fx, t, { f: 220 * p, f2: 880 * p, dur: 0.45, type: 'sawtooth', vol: 0.12 * v, lp: 2500, vib: [18, 40], hold: 0.6 });
-  },
-  turbo(r, t, p, v) {
-    r.tone(r.fx, t, { f: 110 * p, f2: 990 * p, dur: 0.6, type: 'sawtooth', vol: 0.16 * v, lp: 600, lp2: 5000, det: [-15, 15], hold: 0.7 });
-    r.noise(r.fx, t, { dur: 0.7, f: 500, f2: 6000, q: 1.2, vol: 0.3 * v, a: 0.2 });
-  },
-  whoosh(r, t, p, v) { r.noise(r.fx, t, { dur: 0.3, f: 500 * p, f2: 2800 * p, q: 1.5, vol: 0.45 * v, a: 0.1 }); },
-  grab(r, t, p, v) { // metal tak + basınç boşalması
-    for (const f of [410, 1130, 1770, 2930]) r.tone(r.fx, t, { f: f * p, dur: 0.22, type: 'triangle', vol: 0.13 * v, rvb: 0.3 });
-    r.noise(r.fx, t, { dur: 0.04, f: 3200, vol: 0.4 * v });
-    r.noise(r.fx, t + 0.12, { dur: 0.55, type: 'highpass', f: 5000 * p, f2: 1800, vol: 0.28 * v, a: 0.02 });
-  },
-  step(r, t, p, v) {
-    r.noise(r.fx, t, { dur: 0.05, type: 'lowpass', f: 900 * p, vol: 0.3 * v });
-    r.tone(r.fx, t, { f: 130 * p, f2: 70, dur: 0.06, vol: 0.18 * v });
-  },
-  hurt(r, t, p, v) {
-    r.tone(r.fx, t, { f: 520 * p, f2: 120 * p, dur: 0.3, type: 'square', vol: 0.2 * v, lp: 2200 });
-    r.noise(r.fx, t, { dur: 0.12, f: 900, vol: 0.4 * v });
-  },
-  fall(r, t, p, v) {
-    r.tone(r.fx, t, { f: 1100 * p, f2: 140 * p, dur: 0.8, type: 'triangle', vol: 0.22 * v, vib: [9, 25], hold: 0.7 });
-    r.tone(r.fx, t + 0.8, { f: 110, f2: 42, dur: 0.3, vol: 0.5 * v });
-    r.noise(r.fx, t + 0.8, { dur: 0.2, type: 'lowpass', f: 1200, vol: 0.35 * v, rvb: 0.3 });
-  },
-  warn(r, t, p, v) {
-    for (let k = 0; k < 3; k++) r.tone(r.fx, t + k * 0.13, { f: 1245 * p, dur: 0.09, type: 'square', vol: 0.15 * v, lp: 4000, hold: 0.8 });
-  },
-  courier(r, t, p, v) { // motor + korna
-    r.tone(r.fx, t, { f: 85 * p, f2: 120 * p, dur: 0.7, type: 'sawtooth', vol: 0.16 * v, lp: 900, vib: [32, 14], hold: 0.7 });
-    for (const k of [0.1, 0.3]) for (const f of [466, 587]) r.tone(r.fx, t + k, { f: f * p, dur: 0.13, type: 'square', vol: 0.09 * v, lp: 3000, hold: 0.8 });
-  },
-  gull(r, t, p, v) {
-    for (const [k, f] of [1500, 1350, 1250].entries()) {
-      const s = t + k * 0.19;
-      r.tone(r.fx, s, { f: f * p, f2: f * p * 0.62, dur: 0.17, type: 'sawtooth', vol: (0.13 - k * 0.025) * v, a: 0.025, lp: 3400, vib: [28, 60], rvb: 0.3 });
-    }
-  },
-  zap(r, t, p, v) {
-    r.tone(r.fx, t, { f: 1800 * p, f2: 90, dur: 0.22, type: 'sawtooth', vol: 0.18 * v, vib: [70, 250] });
-    r.noise(r.fx, t, { dur: 0.18, type: 'highpass', f: 2500, vol: 0.2 * v });
-  },
-  shoot(r, t, p, v) {
-    r.tone(r.fx, t, { f: 900 * p, f2: 180 * p, dur: 0.09, type: 'square', vol: 0.13 * v, lp: 4500 });
-    r.noise(r.fx, t, { dur: 0.05, f: 2200 * p, vol: 0.3 * v });
-  },
-  hitBoss(r, t, p, v) {
-    r.tone(r.fx, t, { f: 240 * p, f2: 70 * p, dur: 0.16, type: 'square', vol: 0.22 * v, lp: 1500 });
-    r.noise(r.fx, t, { dur: 0.08, f: 1500 * p, vol: 0.45 * v });
-  },
-  bossRoar(r, t, p, v) {
-    r.tone(r.fx, t, { f: 150 * p, f2: 60 * p, dur: 1.1, type: 'sawtooth', vol: 0.26 * v, a: 0.08, lp: 1400, lp2: 350, q: 5, det: [-35, 0, 40], vib: [23, 18], rvb: 0.5, hold: 0.6 });
-    r.noise(r.fx, t, { dur: 1, f: 700, f2: 250, q: 1.5, vol: 0.35 * v, a: 0.1, rvb: 0.4 });
-  },
-  stamp(r, t, p, v) {
-    r.tone(r.fx, t, { f: 180 * p, f2: 48, dur: 0.22, vol: 0.55 * v });
-    r.noise(r.fx, t, { dur: 0.07, type: 'lowpass', f: 2500 * p, vol: 0.55 * v, rvb: 0.3 });
-  },
-  mail(r, t, p, v) {
-    r.tone(r.fx, t, { f: r.note(86) * p, dur: 0.16, vol: 0.24 * v, rvb: 0.3 });
-    r.tone(r.fx, t + 0.11, { f: r.note(93) * p, dur: 0.35, vol: 0.22 * v, rvb: 0.4 });
-  },
-  meetingWarn(r, t, p, v) { // takvim hatırlatması
-    [76, 82, 76, 82].forEach((m, k) => r.tone(r.fx, t + k * 0.16, { f: r.note(m) * p, dur: 0.15, type: 'triangle', vol: 0.24 * v, rvb: 0.25 }));
-  },
-  meeting(r, t, p, v) {
-    for (const m of [57, 58, 64]) r.tone(r.fx, t, { f: r.note(m) * p, dur: 0.8, type: 'sawtooth', vol: 0.1 * v, a: 0.03, lp: 2400, lp2: 500, det: [-9, 9], rvb: 0.4, hold: 0.5 });
-  },
-  clock(r, t, p, v) {
-    for (let k = 0; k < 4; k++) r.noise(r.fx, t + k * 0.22, { dur: 0.03, f: (k % 2 ? 1800 : 2700) * p, q: 8, vol: 0.8 * v });
-  },
-  explode(r, t, p, v) {
-    r.noise(r.fx, t, { dur: 0.9, type: 'lowpass', f: 4500 * p, f2: 150, vol: 0.6 * v, rvb: 0.5 });
-    r.tone(r.fx, t, { f: 120 * p, f2: 35, dur: 0.6, vol: 0.55 * v });
-  },
-  phase(r, t, p, v) { // patron öfkeleniyor
-    r.noise(r.fx, t, { dur: 0.6, f: 300, f2: 5000, q: 2, vol: 0.3 * v, a: 0.5 });
-    for (const m of [45, 52, 58]) r.tone(r.fx, t + 0.55, { f: r.note(m) * p, dur: 0.7, type: 'sawtooth', vol: 0.14 * v, lp: 3000, lp2: 400, det: [-12, 12], rvb: 0.4 });
-  },
-  winHit(r, t, p, v) {
-    for (const m of [57, 64, 69, 73, 81]) r.tone(r.fx, t, { f: r.note(m) * p, dur: 1, type: 'sawtooth', vol: 0.075 * v, lp: 5000, lp2: 900, det: [-8, 8], rvb: 0.5, hold: 0.4 });
-    r.noise(r.fx, t, { dur: 0.8, type: 'highpass', f: 5000, vol: 0.2 * v, rvb: 0.4 });
-    r.tone(r.fx, t, { f: 130, f2: 45, dur: 0.3, vol: 0.45 * v });
-  },
-  click(r, t, p, v) { r.tone(r.fx, t, { f: 1300 * p, f2: 800 * p, dur: 0.045, type: 'triangle', vol: 0.22 * v }); },
-  mission(r, t, p, v) {
-    [69, 73, 76, 81, 85].forEach((m, k) => r.tone(r.fx, t + k * 0.07, { f: r.note(m) * p, dur: k < 4 ? 0.12 : 0.45, type: 'square', vol: 0.1 * v, lp: 5000, rvb: 0.3 }));
-  },
-  count(r, t, p, v) { r.tone(r.fx, t, { f: 1050 * p, dur: 0.035, type: 'square', vol: 0.09 * v, lp: 5000 }); },
-  land(r, t, p, v) {
-    r.tone(r.fx, t, { f: 260 * p, f2: 80, dur: 0.12, type: 'triangle', vol: 0.4 * v });
-    r.noise(r.fx, t, { dur: 0.16, type: 'lowpass', f: 2200 * p, f2: 400, vol: 0.35 * v });
-  },
-  lift(r, t, p, v) { // basınç tekmesi
-    r.tone(r.fx, t, { f: 120 * p, f2: 380 * p, dur: 0.14, type: 'triangle', vol: 0.35 * v });
-    r.noise(r.fx, t, { dur: 0.28, f: 700 * p, f2: 2600, q: 1.2, vol: 0.5 * v, a: 0.008 });
-  },
-  jetHit(r, t, p, v) {
-    r.noise(r.fx, t, { dur: 0.18, type: 'lowpass', f: 1800 * p, f2: 500, q: 2, vol: 0.45 * v, a: 0.01 });
-    r.noise(r.fx, t + 0.02, { dur: 0.1, f: 2800 * p, q: 2, vol: 0.2 * v });
-  },
-  person(r, t, p, v) { // komik bağırış: dört çeşitten biri
-    const [a, b, c, len] = [[320, 620, 420, 0.22], [500, 850, 300, 0.3], [260, 330, 520, 0.2], [620, 440, 700, 0.26]][(r.rnd() + 1) * 2 & 3];
-    const f = p * (1 + r.rnd() * 0.08);
-    for (const [k, x, y] of [[0, a, b], [len * 0.45, b, c]]) {
-      r.tone(r.fx, t + k, { f: x * f, f2: y * f, dur: len * 0.55, type: 'sawtooth', vol: 0.2 * v, a: 0.015, lp: 1900, lp2: 1100, q: 7, vib: [14, 16], hold: 0.6 });
-    }
-  },
-  foamed(r, t, p, v) {
-    r.noise(r.fx, t, { dur: 0.22, type: 'lowpass', f: 3500 * p, f2: 300, q: 4, vol: 0.55 * v });
-    for (let k = 0; k < 4; k++) r.tone(r.fx, t + 0.05 + k * 0.045, { f: (300 + k * 130) * p, f2: (700 + k * 160) * p, dur: 0.05, vol: 0.18 * v });
-  },
-  tentacleWarn(r, t, p, v) {
-    for (let k = 0; k < 4; k++) r.tone(r.fx, t + k * 0.14, { f: (180 + k * 55) * p, f2: (260 + k * 70) * p, dur: 0.11, type: 'sawtooth', vol: (0.12 + k * 0.03) * v, lp: 1800, q: 6, vib: [28, 40] });
-  },
-  tentacle(r, t, p, v) {
-    r.noise(r.fx, t, { dur: 0.32, f: 300 * p, f2: 2200 * p, q: 3, vol: 0.55 * v, a: 0.14 });
-    r.tone(r.fx, t + 0.05, { f: 90 * p, f2: 320 * p, dur: 0.3, type: 'sawtooth', vol: 0.16 * v, lp: 1400, q: 8, vib: [19, 45] });
-  },
-  lunge(r, t, p, v) { // atılış + çene kapanışı
-    r.noise(r.fx, t, { dur: 0.24, f: 400, f2: 3500 * p, q: 1.5, vol: 0.45 * v, a: 0.18 });
-    r.noise(r.fx, t + 0.25, { dur: 0.05, f: 2400 * p, q: 1.5, vol: 0.8 * v });
-    r.tone(r.fx, t + 0.25, { f: 420 * p, f2: 90, dur: 0.12, type: 'square', vol: 0.3 * v, lp: 2500 });
-  },
-  transform(r, t, p, v) { // 2 sn: yırtılma + yükselen kükreme
-    r.tone(r.fx, t, { f: 70 * p, f2: 420 * p, dur: 2, type: 'sawtooth', vol: 0.22 * v, a: 1.3, det: [-30, 0, 33], lp: 500, lp2: 3800, q: 5, vib: [27, 30], rvb: 0.4, hold: 0.9 });
-    r.noise(r.fx, t, { dur: 2, f: 350, f2: 3200, q: 2, vol: 0.2 * v, a: 1.6, rvb: 0.3 });
-    for (const k of [0.1, 0.42, 0.7, 0.93, 1.13, 1.3, 1.45, 1.58]) r.noise(r.fx, t + k, { dur: 0.09, type: 'highpass', f: 1500 + k * 1500, vol: (0.2 + k * 0.15) * v });
-  },
-  slime(r, t, p, v) {
-    for (let k = 0; k < 5; k++) {
-      const f = (240 + (r.rnd() + 1) * 160) * p;
-      r.tone(r.fx, t + k * 0.06, { f, f2: f * 2.3, dur: 0.07, vol: 0.2 * v });
-    }
-    r.noise(r.fx, t, { dur: 0.3, type: 'lowpass', f: 1500, f2: 500, q: 6, vol: 0.25 * v });
-  },
-  nearMiss(r, t, p, v) {
-    r.noise(r.fx, t, { dur: 0.16, f: 700 * p, f2: 3200 * p, q: 2.5, vol: 0.5 * v, a: 0.11 });
-    r.noise(r.fx, t + 0.12, { dur: 0.2, f: 3000 * p, f2: 600 * p, q: 2.5, vol: 0.35 * v });
-  },
-  smash(r, t, p, v) {
-    r.tone(r.fx, t, { f: 220 * p, f2: 55, dur: 0.2, type: 'triangle', vol: 0.45 * v });
-    r.noise(r.fx, t, { dur: 0.35, f: 1400 * p, f2: 600, q: 0.6, vol: 0.6 * v, rvb: 0.35 });
-    for (const [k, f] of [2100, 1600, 2700, 1250].entries()) r.tone(r.fx, t + 0.03 + k * 0.04, { f: f * p, dur: 0.09, type: 'triangle', vol: 0.12 * v });
-  },
-  dread(r, t, p, v) { // 1.6 sn gölge girişi, sonunda asansör "ding"
-    for (const m of [45, 46, 52]) r.tone(r.fx, t, { f: r.note(m) * p, dur: 1.55, type: 'sawtooth', vol: 0.11 * v, a: 1.25, det: [-14, 15], lp: 300, lp2: 2400, q: 4, vib: [5, 3], rvb: 0.4, hold: 0.9 });
-    r.noise(r.fx, t, { dur: 1.5, f: 200, f2: 1400, q: 3, vol: 0.2 * v, a: 1.3 });
-    for (const k of [0, 0.62]) r.tone(r.fx, t + k, { f: 180, f2: 60, dur: 0.3, type: 'triangle', vol: 0.35 * v });
-    for (const [m, q] of [[88, 0.26], [100, 0.07]]) r.tone(r.fx, t + 1.6, { f: r.note(m), dur: 0.9, vol: q * v, rvb: 0.5 });
-  },
-  record(r, t, p, v) {
-    [69, 76, 81, 85, 88, 93].forEach((m, k) => r.tone(r.fx, t + k * 0.09, { f: r.note(m) * p, dur: k < 5 ? 0.16 : 0.8, type: 'triangle', vol: 0.2 * v, det: [-6, 6], dly: 0.3, rvb: 0.4 }));
-  },
-};
-// efekt seviye dengesi (ölçülerek)
-export const TRIM = {
-  coin: 2.6, tea: 2.3, ammo: 4.0, shield: 1.6, shieldBreak: 2.8, magnet: 2.4, turbo: 1.4, whoosh: 2.6,
-  grab: 1.7, step: 2.3, hurt: 3.1, fall: 1.1, warn: 1.4, courier: 1.2, gull: 2.9, zap: 3.5,
-  shoot: 4.0, hitBoss: 2.8, bossRoar: 1.3, stamp: 1.8, mail: 1.4, meetingWarn: 2.3, meeting: 1.2, clock: 6.1,
-  explode: 1.6, phase: 1.4, winHit: 1.9, click: 4.3, mission: 2.3, count: 5.0, record: 1.5,
-  land: 2.5, lift: 2.8, jetHit: 2.6, person: 1.4, foamed: 2.5, tentacleWarn: 3.2, tentacle: 3.3,
-  lunge: 1.7, transform: 1.1, slime: 2.5, nearMiss: 2.4, smash: 2.4, dread: 1.2,
-};
-const MIN_GAP = { coin: 0.035, step: 0.08, shoot: 0.05, hitBoss: 0.05, count: 0.035 };
-
-// döngü yatakları: [seviye, tepe frekansı, tepe dB, alt kesim, üst kesim, dalga Hz, dalga derinliği]
-export const BEDS = {
-  foam: [0.16, 1100, 10, 350, 4200, 17, 350], // basınçlı, az tıslama
-  jet: [0.2, 600, 8, 200, 2400, 23, 300], // yere çarpan fışkırma
-};
-export function makeBed(rig, name) {
-  const { ctx, gain, filt } = rig, [level, peak, db, lo, hi, rate, depth] = BEDS[name];
-  const g = gain(0, rig.fx.out), lp = filt('lowpass', hi, 0.7, g), hp = filt('highpass', lo, 0.6, lp);
-  const bp = filt('peaking', peak, 1.1, hp);
-  bp.gain.value = db;
-  const src = ctx.createBufferSource(); src.buffer = rig.noiseBuf; src.loop = true; src.connect(bp);
-  const lfo = ctx.createOscillator(), dg = gain(depth, bp.frequency);
-  lfo.frequency.value = rate; lfo.connect(dg);
-  src.start(); lfo.start();
-  return {
-    set(on, t) {
-      g.gain.cancelScheduledValues(t);
-      g.gain.setTargetAtTime(on ? level : 0, t, on ? 0.04 : 0.07);
-    },
-    stop(t) { src.stop(t); lfo.stop(t); src.onended = () => g.disconnect(); },
-  };
-}
-
 // ---------- Oyun arayüzü ----------
 let rig = null, timer = 0, cur = null, wanted = null, level = 0.5, muted = false, paused = false;
-let pend = null, coinChain = 0, coinAt = -9;
+let pend = null;
+const chains = {}; // art arda çağrıda yükselen efektler
+const CHAIN = { coin: 0.6, meterTick: 1.5 };
 const beds = {};
 const lastAt = {};
 
@@ -638,7 +270,7 @@ const safe = fn => (...a) => { try { return fn(...a); } catch { /* ses oyunu asl
 function fill(tr, until) {
   while (tr.next < until) {
     playStep(rig, tr.bus, tr.name, tr.i, tr.next, level);
-    tr.next += stepDur(tr.name, tr.i++, tr.from);
+    tr.next += stepDur(tr.name, tr.i++, tr.from, level);
   }
 }
 function tick() {
@@ -648,6 +280,7 @@ function tick() {
   if (pend && now + 0.12 >= pend.next) { // ölçü başı geldi: yeni parçaya geç
     fill(cur, pend.next - 0.01);
     fade(cur, pend.next);
+    pend.next = Math.max(pend.next, now + 0.02);
     cur = pend; pend = null;
     rig.delay.delayTime.setTargetAtTime(stepDur(cur.name) * 3, cur.next, 0.3);
   }
@@ -662,15 +295,16 @@ function setTimer(on) {
   if (on && !timer) timer = setInterval(safe(tick), 25);
   if (!on && timer) { clearInterval(timer); timer = 0; }
 }
+const NOW = new Set(['menu', 'win', 'ending']); // bunlar beklemeden değişir
 const newTrack = (name, next, from) => ({ name, i: 0, next, from, bus: rig.makeOut(rig.musicBus, TRACKS[name].gain || 1) });
 function startTrack() {
   if (!rig) return;
   if (pend && pend.name !== wanted) pend = null;
   if (pend || (cur ? cur.name : null) === wanted) return;
   const now = rig.ctx.currentTime;
-  if (cur?.name === 'run' && wanted === 'trance' && !paused) { // bir sonraki ölçü başında
-    const d = stepDur('run');
-    pend = newTrack(wanted, cur.next + (16 - cur.i % 16) % 16 * d, TRACKS.run.bpm);
+  if (cur && wanted && !paused && !NOW.has(wanted) && !NOW.has(cur.name)) { // bir sonraki ölçü başında
+    const len = TRACKS[cur.name].len || 16, d = stepDur(cur.name, cur.i, cur.from, level);
+    pend = newTrack(wanted, cur.next + (len - cur.i % len) % len * d, TRACKS[cur.name].bpm);
     return;
   }
   if (cur) fade(cur, now);
@@ -709,11 +343,16 @@ export const audio = {
     const t = rig.ctx.currentTime + 0.005;
     if (t - (lastAt[name] ?? -9) < (MIN_GAP[name] || 0.02)) return;
     lastAt[name] = t;
-    if (name === 'coin') { coinChain = t - coinAt < 0.6 ? coinChain + 1 : 0; coinAt = t; }
-    SFX[name](rig, t, clamp(pitch, 0.25, 4), clamp(vol, 0, 1.5) * (TRIM[name] || 1), coinChain);
+    let n = 0;
+    if (CHAIN[name]) {
+      const c = (chains[name] ||= { n: 0, at: -9 });
+      n = c.n = t - c.at < CHAIN[name] ? c.n + 1 : 0;
+      c.at = t;
+    }
+    SFX[name](rig, t, clamp(pitch, 0.25, 4), clamp(vol, 0, 1.5) * (TRIM[name] || 1), n);
   }),
   loop: safe((name, on) => {
-    if (!Object.hasOwn(BEDS, name) || !!beds[name]?.on === !!on) return;
+    if (!(Object.hasOwn(BEDS, name) || Object.hasOwn(ENGINES, name)) || !!beds[name]?.on === !!on) return;
     (beds[name] ||= {}).on = !!on;
     applyLoop(name);
   }),

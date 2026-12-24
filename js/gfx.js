@@ -27,7 +27,8 @@ export function sprite(key, w, h, ox, oy, draw, scale = 1) {
   }
   return s;
 }
-export const dropSprites = prefix => { for (const k of [...cache.keys()]) if (!prefix || k.startsWith(prefix)) cache.delete(k); };
+/** Belleği boşaltır. keep: bölüm geçişinde silinmeyecekler. Tuval sıfırlanır, çünkü Safari silinen tuvalin belleğini geç bırakır. */
+export const dropSprites = (prefix, keep) => { for (const [k, s] of [...cache]) if ((!prefix || k.startsWith(prefix)) && !(keep && keep.test(k))) { cache.delete(k); s.img.width = s.img.height = 0; } };
 export function put(g, s, x, y, rot = 0, sx = 1, sy = sx, alpha = 1) {
   if (alpha <= 0) return;
   const plain = !rot && sx === 1 && sy === 1;
