@@ -128,7 +128,9 @@ function puffs(g, x, y, u, r) {
 export function ending(g, W, k, face, t, drawBoss) {
   k = clamp(k, 0, 1); face = face || DEFAULT_FACE;
   g.save(); g.lineJoin = g.lineCap = 'round';
-  put(g, scene(W), 0, 0);
+  const bg = scene(W), m = g.getTransform();
+  if (!m.b && Math.abs(bg.img.width / (W * m.a) - 1) < .004) { g.save(); g.setTransform(1, 0, 0, 1, Math.round(m.e), Math.round(m.f)); g.drawImage(bg.img, 0, 0); g.restore(); }
+  else put(g, bg, 0, 0);
   const bx = W * .72, sunX = W * .34;
   // süzülen martılar ve vapur
   for (let i = 0; i < 4; i++) { const x = (hash(i) * W + t * (18 + i * 6)) % (W + 60) - 30, y = 236 + hash(i + 7) * 80 + Math.sin(t * 2 + i) * 6, f = Math.sin(t * 6 + i * 2) * 5; stroke(g, [[x - 11, y - f], [x - 4, y], [x, y - 2], [x + 4, y], [x + 11, y - f]], 2.5, '#fff6ee'); }
@@ -139,8 +141,10 @@ export function ending(g, W, k, face, t, drawBoss) {
 
   if (k < .14) {
     // dev söner: küçülür, titrer, içindeki hava boşalır
-    const u = smooth(seg(k, .015, .13)), s = lerp(1, .26, u);
-    drawBoss(g, { kind: 'alien', form: 2, pose: 'hurt', k: .3 + u * .4, x: lerp(W - 250, bx, u) + Math.sin(t * 31) * u * 16, y: lerp(316, 392, u) + Math.sin(u * 22) * 20 * u, t, scale: s, face, hp: 1, look: { x: -1, y: .3 } });
+    const u = smooth(seg(k, .015, .13)), s = lerp(1, .26, u), squash = Math.sin(t * 23) * .05 * u;
+    // dev bir kez çizilir; sonra büzülüp titreyen tek görüntü (ucuz)
+    const giant = sprite('end-giant', 880, 720, 450, 390, q => drawBoss(q, { kind: 'alien', form: 2, pose: 'hurt', k: .35, x: 0, y: 0, t: .5, still: true, face, hp: 1, look: { x: -1, y: .3 } }), .45);
+    put(g, giant, lerp(W - 250, bx, u) + Math.sin(t * 31) * u * 16, lerp(316, 392, u) + Math.sin(u * 22) * 20 * u, 0, s * (1 + squash), s * (1 - squash));
     for (let i = 0; i < 10; i++) { const v = (t * 2.6 + i / 10) % 1; g.globalAlpha = (1 - v) * u; g.fillStyle = '#ffffff'; g.fill(oval(lerp(W - 250, bx, u) + Math.cos(i * 2.4) * (60 + v * 200) * s, 320 + Math.sin(i * 2.4) * (60 + v * 160) * s, 6 + v * 16)); }
     g.globalAlpha = 1;
     if (k > .02) label(g, 'PSSSS...', lerp(W - 250, bx, u) - 120, 236, 34, PAL.white, 'center', PAL.ink, 7);

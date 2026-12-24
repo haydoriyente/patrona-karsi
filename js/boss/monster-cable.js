@@ -1,6 +1,6 @@
 // 3. bölüm, karanlık tünel: 1. hal yarı dönüşmüş, raylı koltuk bojisinde; 2. hal duvarlara tutunan dokunaçlar.
 import { PAL, sprite, put, rr, oval, poly, cel, limb, glow, clamp, lerp, hash } from '../gfx.js';
-import { TAU, CYAN, MAG, ACID, GOO, SUIT, SUITD, SUITL, headPos, stroke, torso, drawer, collar, monitor, maw, tentacle, neck, stalkEye, head, mugAndCactus, burst, hands } from './monster-parts.js';
+import { TAU, CYAN, MAG, ACID, GOO, SUIT, SUITD, SUITL, headPos, stroke, torso, drawer, collar, monitor, maw, tentacle, neck, stalkEye, head, mugAndCactus, burst, hands, halo } from './monster-parts.js';
 
 const SCREEN = ['#5dffd8', '#7ab8ff', '#ff8ae0'];
 
@@ -103,12 +103,12 @@ function walls(p) {
 
 export function cable2Body(g, b, p) {
   const t = p.t, dead = p.name === 'beaten', e = clamp(p.ext, .06, 1.08), W = walls(p);
-  glow(g, 0, -30, 130, '#35d8ff', .32);
+  halo(g, p.base, 0, -30, 130, '#35d8ff', .32);
   // duvara, tavana, zemine tutunan dokunaçlar
   W.forEach(([x0, y0, cx, cy, x1, y1], i) => {
     const droop = dead ? .55 : 0, sway = Math.sin(t * 2.2 + i * 1.9) * 10;
     const tx = lerp(x0, x1, e), ty = lerp(lerp(y0, y1, e), p.floor, droop);
-    if (e > .9 && !dead) { glow(g, x1, y1, 30, ACID, .7); g.beginPath(); for (let j = 0; j < 5; j++) { const a = j * 1.3 + i; g.moveTo(x1, y1); g.lineTo(x1 + Math.cos(a) * (20 + hash(i + j) * 18), y1 + Math.sin(a) * (20 + hash(j) * 14)); } g.lineWidth = 3; g.strokeStyle = '#eaffd0'; g.stroke(); }
+    if (e > .9 && !dead) { halo(g, p.base, x1, y1, 30, ACID, .7); g.beginPath(); for (let j = 0; j < 5; j++) { const a = j * 1.3 + i; g.moveTo(x1, y1); g.lineTo(x1 + Math.cos(a) * (20 + hash(i + j) * 18), y1 + Math.sin(a) * (20 + hash(j) * 14)); } g.lineWidth = 3; g.strokeStyle = '#eaffd0'; g.stroke(); }
     tentacle(g, x0, y0, lerp(x0, cx, e) + sway, lerp(y0, cy, e), tx, ty, i % 2 ? 30 : 36, t * (dead ? .3 : 1), i * 1.7, dead ? 3 : 11, i % 2 ? '#2a4aa8' : '#4c2f9a');
   });
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) put(g, drawer(), s * (58 + p.dr * 22 + Math.sin(t * 3 - i) * 8), 16 + i * 26, 0, -s, 1);
@@ -118,7 +118,7 @@ export function cable2Body(g, b, p) {
   burst(g, p);
   const h = headPos(p);
   // başın etrafında ışık veren ekranlar
-  glow(g, h.x - 80, h.y + 20, 70, SCREEN[0], .6); glow(g, h.x + 84, h.y, 70, SCREEN[2], .6);
+  halo(g, p.base, h.x - 80, h.y + 20, 70, SCREEN[0], .6); halo(g, p.base, h.x + 84, h.y, 70, SCREEN[2], .6);
   for (const [dx, dy, i] of screens(p)) limb(g, [[h.x * .3, -70], [h.x + dx * .9, h.y + dy + 56], [h.x + dx, h.y + dy]], 7, '#3c2286', CYAN, 1.6);
   neck(g, -6, -60, h.x + 8 - p.hr * 50, h.y + 62, t);
   head(g, b, p);
@@ -139,7 +139,7 @@ export function cableLights(g, p) {
   glow(g, 0, my, 54 + p.charge * 30, p.mood, .65);
   const h = headPos(p);
   if (two) {
-    for (const [dx, dy, i] of screens(p)) glow(g, h.x + dx, h.y + dy, 30, SCREEN[i % 3], .6);
+    for (const [dx, dy, i] of screens(p)) halo(g, p.base, h.x + dx, h.y + dy, 30, SCREEN[i % 3], .6);
     const W = walls(p);
     if (p.ext > .9) for (let i = 0; i < W.length; i++) { const [x0, y0, cx, cy, x1, y1] = W[i], u = (t * .9 + i * .17) % 1, v = 1 - u; glow(g, v * v * x0 + 2 * u * v * cx + u * u * x1, v * v * y0 + 2 * u * v * cy + u * u * y1, 17, i % 2 ? CYAN : MAG); }
   } else {

@@ -1,5 +1,5 @@
 // Patron canavarı ortak parçaları: ofis eşyaları, dokunaç, boyun, alttan aydınlatılan insan yüzü.
-import { PAL, zoomed, sprite, put, rr, oval, poly, blob, lin, cel, limb, glow, label, clamp, lerp, ease, hash } from '../gfx.js';
+import { PAL, zoomed, sprite, put, rr, oval, poly, blob, lin, cel, limb, glow, label, clamp, lerp, ease, hash, getRes } from '../gfx.js';
 import { drawFace, DEFAULT_FACE } from './face.js';
 
 // Patron canavarı: "orta kademe yönetim hiç insan olmadı". Form 1 hâlâ takım elbiseli, form 2 içinden çıkan uzaylı. Yüz face.js'ten gelir.
@@ -27,6 +27,24 @@ export function handPos(p) {
   return p.v === 'giant' ? { lx: -285 + (p.lx + 190) * 1.2, ly: 74 + (p.ly - 36), rx: 136 + (p.rx - 170) * 1.1, ry: 116 + (p.ry - 46) } : p;
 }
 export const clockPos = p => { const h = handPos(p); return { x: h.rx + 2, y: h.ry - (p.v === 'giant' ? 112 : 52) }; };
+
+/* Büyük durağan katmanlar: aygıt çözünürlüğünde bir kez çizilip döndürmeden, piksele oturtularak kopyalanır (yeniden örneklemeden ~10 kat ucuz).
+   base = { a: tuvalin birim başına pikseli, s: hazırlık çözünürlüğü }; base yoksa sıradan put. */
+export function crisp(g, base, x, y, key, w, h, ox, oy, draw) {
+  const s = sprite(key, w, h, ox, oy, draw, base ? base.s / getRes() : 1);
+  if (!base) { put(g, s, x, y); return; }
+  const at = g.getTransform().transformPoint({ x, y }), k = base.a / base.s, one = Math.abs(k - 1) < .004;
+  g.save();
+  if (one) g.setTransform(1, 0, 0, 1, Math.round(at.x - ox * base.s), Math.round(at.y - oy * base.s));
+  else g.setTransform(k, 0, 0, k, at.x - ox * base.s * k, at.y - oy * base.s * k);
+  g.drawImage(s.img, 0, 0); g.restore();
+}
+
+/** Büyük yumuşak parıltı, aygıt çözünürlüğünde hazır (her karede büyütülmez) */
+export function halo(g, base, x, y, r, color, alpha) {
+  if (!base) { glow(g, x, y, r, color, alpha); return; }
+  g.save(); g.globalAlpha *= alpha; crisp(g, base, x, y, 'halo' + r + color, r * 2, r * 2, r, r, q => glow(q, 0, 0, r, color)); g.restore();
+}
 
 /* ---------------- Sabit parçalar (bir kez çizilir) ---------------- */
 export const fillPath = (g, path, c) => { g.fillStyle = c; g.fill(path); };

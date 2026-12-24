@@ -243,7 +243,9 @@ let flashCv = null;
 export function drawBoss(g, b) {
   const p = pose(b), f = clamp(b.flash || 0, 0, 1);
   g.save(); g.lineJoin = g.lineCap = 'round';
-  if (f <= .01) { transform(g, b, p); body(g, b, p); g.restore(); return; }
+  // ölçeği değişen çizimlerde (still ya da scale ≠ 1) büyük katman yeniden hazırlanmasın
+  const base = b.still || (b.scale ?? 1) !== 1 ? null : { a: g.getTransform().a, s: getRes() * SIZE };
+  if (f <= .01) { p.base = base; transform(g, b, p); body(g, b, p); g.restore(); return; }
   // beyaz çakma: ayrı tuvale çiz, yalnız boyalı pikselleri ağart
   const r = getRes() * (b.scale ?? 1) * SIZE * .45, W = 1100, Ht = 700, ox = 700, oy = 390;
   if (!flashCv) flashCv = document.createElement('canvas');

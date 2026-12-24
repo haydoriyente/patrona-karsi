@@ -1,11 +1,11 @@
 // Dev final patron: yıkık ofis penceresinden gece şehrinin üstüne eğilen canavar.
 import { PAL, sprite, put, rr, oval, poly, blob, lin, cel, glow, label, clamp, lerp, ease, hash } from '../gfx.js';
-import { CYAN, MAG, ACID, GOO, SUIT, SUITD, SUITL, headPos, handPos, stroke, drawer, collar, icon, tentacle, neck, stalkEye, head, burst } from './monster-parts.js';
+import { CYAN, MAG, ACID, GOO, SUIT, SUITD, SUITL, headPos, handPos, stroke, drawer, collar, icon, tentacle, neck, stalkEye, head, burst, crisp, halo } from './monster-parts.js';
 
 const rnd = i => hash(i * 7.31 + 2);
 
 // kırık pencere boşluğu: gece göğü, şehir, köprü ışıkları, cam kırıkları
-const windowHole = () => sprite('giant-window', 780, 600, 390, 320, g => {
+const windowHole = g => {
   const edge = [[-360, -250], [-270, -300], [-180, -268], [-60, -316], [70, -286], [190, -322], [300, -290], [372, -318], [372, 238], [-300, 238], [-366, 160], [-326, 60], [-378, -30], [-330, -130]];
   const hole = poly(edge);
   g.save(); g.clip(hole);
@@ -37,7 +37,8 @@ const windowHole = () => sprite('giant-window', 780, 600, 390, 320, g => {
     stroke(g, [[mx, my], [mx + mx / d * 40 + (rnd(i + 4) - .5) * 40, my + my / d * 40]], 3, PAL.ink);
   }
   for (const pts of [[[-190, -290], [-168, -190], [-196, -130]], [[250, -300], [226, -210], [262, -150]], [[372, -20], [300, 4], [280, 40]]]) { stroke(g, pts, 15, PAL.ink); stroke(g, pts, 7, '#9a92d8'); }
-}, .7);
+  glow(g, -40, -110, 240, MAG, .34);
+};
 
 // kablo tacı
 const CROWN = [[-90, -96, -200, -190, -176, -268], [-58, -112, -100, -240, -66, -292], [-18, -122, -6, -262, 6, -300], [36, -116, 80, -240, 88, -284], [80, -100, 180, -200, 190, -250]];
@@ -108,7 +109,8 @@ const form = () => sprite('giant-form', 92, 116, 46, 58, g => {
 function shredder(g, p) {
   const t = p.t, open = clamp(p.jaw, 0, 1.2), top = 38 - open * 14, bot = 82 + open * 44, dead = p.name === 'beaten';
   g.fillStyle = PAL.ink; g.fill(rr(-124, top - 6, 248, bot - top + 12, 20));
-  glow(g, 0, (top + bot) / 2, 104 + p.charge * 40, p.mood, dead ? .3 : .9); glow(g, 0, (top + bot) / 2, 48, '#ffffff', dead ? .1 : .5);
+  if (p.charge > 0) glow(g, 0, (top + bot) / 2, 104 + p.charge * 40, p.mood, .9);
+  else halo(g, p.base, 0, (top + bot) / 2, 104, p.mood, dead ? .3 : .9); glow(g, 0, (top + bot) / 2, 48, '#ffffff', dead ? .1 : .5);
   // izin formu yutulur, altından şerit şerit çıkar
   const u = dead ? .45 : (t * .42) % 1;
   if (u < .7) put(g, form(), lerp(-190, -14, ease(u / .7)), lerp(150, (top + bot) / 2, u / .7) - Math.sin(u / .7 * Math.PI) * 90, -1.1 + u * 1.7, 1 - u * .35);
@@ -185,10 +187,14 @@ export function giantBody(g, b, p) {
   const rise = .5 + .5 * grow;
   // şimşek: ara ara, dönüşümde arka arkaya
   const cyc = t % 2.7, flash = dead ? 0 : tr ? (p.k > .6 && Math.sin(t * 38) > .2 ? 1 : 0) : cyc < .16 || (cyc > .26 && cyc < .34) ? 1 : 0;
-  if (grow > .05) { g.save(); g.translate(0, 80); g.scale(.3 + .7 * Math.min(1, grow * 1.3), .3 + .7 * Math.min(1, grow * 1.3)); put(g, windowHole(), 0, -80); g.restore(); }
+  if (grow > .05) {
+    const open = .3 + .7 * Math.min(1, grow * 1.3);
+    g.save(); g.translate(0, 80); g.scale(open, open);
+    crisp(g, open === 1 ? p.base : null, 0, -80, 'giant-window', 780, 600, 390, 320, windowHole);
+    g.restore();
+  }
   if (flash) { const seed = Math.floor(t / 2.7) * 9 + (tr ? Math.floor(t * 12) : 0); bolt(g, -250 + hash(seed) * 70, -296, -214, 30, seed, 5); if (tr) bolt(g, 270, -300, 232, -20, seed + 5, 5); glow(g, -200, -150, 220, '#bfe4ff', .6); }
   g.save(); g.translate(0, (1 - grow) * 150); g.scale(rise, rise);
-  glow(g, -40, -110, 240, MAG, dead ? .15 : .34 + Math.sin(t * 3) * .08);
   const a = handPos(p), h = headPos(p);
   stalkEye(g, -200, -40, -262, -186 + Math.sin(t * 1.8) * 10, p, 0);
   stalkEye(g, 150, -70, 214, -232 + Math.sin(t * 2.2) * 10, p, 2.4);
