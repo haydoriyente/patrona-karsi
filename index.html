@@ -2,465 +2,68 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>Patrona karşı</title>
-<meta name="claude:search" content="Tek dokunuşla oynanan yandan kaydırmalı ofis koşu oyunu prototipi. Beyaz yakalı çalışan, yangın tüpü bağlı ofis sandalyesiyle uçar, ofis eşyalarından kaçar, kahve ve zımba toplar, sonunda patronla dövüşür. Oyuncu patron için fotoğraf ekleyebilir. Renkli, kalın çizgili çizgi film görünümü. Endless runner, boss fight, arcade.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;900&display=swap">
-<style>
-:root{color-scheme:light;--ink:#17203a;--red:#e6261f;--blue:#1747c9;--amber:#ffc22e;--paper:#fff}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--blue);color:var(--ink);font:500 16px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<title>Patrona Karşı</title>
+<meta name="description" content="Yangın tüpüne binip işe yetiş, sonra patronunla hesaplaş.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b1240">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Patrona Karşı">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<style>
-#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#mute{position:fixed;right:10px;bottom:10px;min-height:44px;padding:0 14px;z-index:3;background:var(--ink);color:#fff;border:0;border-radius:12px;font:700 14px Figtree,system-ui,sans-serif}
-</style>
-<canvas id="game" aria-label="Oyun alanı. Uçmak için basılı tut, inmek için bırak."></canvas>
-<button id="mute" aria-pressed="false">Ses açık</button>
-<style>
-.panel{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);width:min(440px,calc(100% - 24px));max-height:calc(100% - 76px);overflow:auto;background:var(--paper);border:4px solid var(--ink);border-radius:22px;padding:18px;z-index:2}
-.panel h1{font-size:34px;font-weight:900;line-height:1.05;margin:0 0 8px}
-.panel p{margin:0 0 12px}
-.panel button,.panel label.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:8px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);font:700 16px Figtree,system-ui,sans-serif;cursor:pointer;text-align:center}
-.panel button.main{background:var(--red);color:#fff;font-weight:900;font-size:19px}
-button:focus-visible,label:focus-within{outline:4px solid var(--amber);outline-offset:2px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.panel .small{font-size:14px;margin:10px 0 0}
-#file{position:absolute;opacity:0;width:1px;height:1px}
-#crop{display:block;margin:0 auto 8px;width:200px;height:240px;touch-action:none;cursor:grab}
-#zoom{width:100%;height:44px;accent-color:var(--red)}
-@media(max-height:480px){.panel{bottom:10px;max-height:calc(100% - 20px);padding:12px 16px}.panel h1{font-size:26px}.panel p{margin-bottom:6px}}
-</style>
-<section class="panel" id="menu">
-  <h1 id="ttl">Patrona karşı</h1>
-  <p id="msg">Basılı tut, yüksel. Bırak, in. Kahve ve zımba topla, mesai bitmeden patronu yen.</p>
-  <button class="main" id="start">Mesaiye başla</button>
-  <div class="two">
-    <label class="btn"><input type="file" id="file" accept="image/*"><span id="fileT">Patron fotoğrafı ekle</span></label>
-    <button id="skip">Doğrudan patrona git</button>
-  </div>
-  <p class="small">Fotoğraf yalnızca bu cihazda işlenir, hiçbir yere gönderilmez.</p>
-</section>
-<section class="panel" id="cropper" hidden>
-  <canvas id="crop" width="200" height="240" aria-label="Yüzü çerçeveye sürükle"></canvas>
-  <p>Yüzü sürükleyip çerçeveye oturt.</p>
-  <input type="range" id="zoom" min="1" max="4" step="0.01" value="1" aria-label="Yakınlaştır">
-  <div class="two"><button id="cancel">Vazgeç</button><button class="main" id="ok">Patron bu</button></div>
-</section>
+<div id="app">
+  <canvas id="game" aria-label="Oyun alanı. Yükselmek için basılı tut, alçalmak için bırak."></canvas>
+  <button id="pauseBtn" class="round" aria-label="Duraklat" hidden><i></i><i></i></button>
+  <div id="toast" role="status"></div>
 
-<script>
-/* ===== AYARLAR: oyun hissini buradan değiştir ===== */
-const CFG = {
-  runTime: 60,          // patrona kadar saniye
-  speed0: 270, speed1: 400,
-  gravity: 1350, thrust: 1500, vmax: 430,
-  energy0: 60, hit: 25, coffee: 6, staples: 3,
-  bossHp: 170, strong: 2.6, weak: 1.4
-};
-const INK = '#17203a', RED = '#e6261f', BLUE = '#1747c9', AMBER = '#ffc22e';
-const $ = id => document.getElementById(id);
-const cv = $('game'), g = cv.getContext('2d');
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const rnd = (a, b) => a + Math.random() * (b - a);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  <section id="menu" class="screen" hidden>
+    <div class="side">
+      <h1 class="logo"><span>Patrona</span><span>Karşı</span></h1>
+      <button class="btn big red" id="play">Mesaiye başla</button>
+      <div class="row">
+        <button class="btn" id="toMissions">Görevler</button>
+        <button class="btn" id="toShop">Dükkân</button>
+        <button class="btn" id="mute">Ses açık</button>
+      </div>
+      <p class="line" id="menuLine"></p>
+    </div>
+    <button class="bossCard" id="toBoss"><canvas id="menuFace" width="360" height="400"></canvas><b id="bossTag">Patronunu yarat</b></button>
+  </section>
 
-/* ===== EKRAN ===== */
-let W = 800, H = 450, floorY = 380, ceilY = 58, dpr = 1, sc = 1;
-function resize() {
-  const w = innerWidth, h = innerHeight;
-  dpr = Math.min(devicePixelRatio || 1, 2);
-  sc = Math.min(w / 560, h / 430);
-  W = w / sc; H = h / sc;
-  floorY = Math.min(H - 60, 640);
-  cv.width = w * dpr; cv.height = h * dpr;
-  if (P) P.x = W * .2;
-}
+  <section id="boss" class="screen dim" hidden>
+    <div class="sheet wide">
+      <div class="bossLeft"><canvas id="bossFace" width="440" height="480"></canvas><div class="bar" id="bar" hidden><i></i></div></div>
+      <div class="bossRight">
+        <h2 id="bossTitle">Patronunu yarat</h2>
+        <p id="bossMsg">Önden çekilmiş, aydınlık bir fotoğraf seç. Karakter bu telefonda çizilir, fotoğraf hiçbir yere gönderilmez ve kaydedilmez.</p>
+        <div id="options"></div>
+        <div class="row end">
+          <label class="btn yellow" for="file" id="fileLbl">Fotoğraf seç</label><input type="file" id="file" accept="image/*">
+          <button class="btn red" id="bossOk">Tamam</button>
+        </div>
+      </div>
+    </div>
+  </section>
 
-/* ===== SES ===== */
-let ac = null, muted = false;
-function beep(f, d = .08, type = 'square', to = f, v = .05) {
-  if (muted || !ac) return;
-  const o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime;
-  o.type = type; o.frequency.setValueAtTime(f, t);
-  o.frequency.exponentialRampToValueAtTime(Math.max(30, to), t + d);
-  a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(.0001, t + d);
-  o.connect(a).connect(ac.destination); o.start(); o.stop(t + d);
-}
+  <section id="shop" class="screen dim" hidden><div class="sheet"><h2>Dükkân <span class="purse" id="purse"></span></h2><div id="shopList" class="list"></div><div class="row end"><button class="btn red" data-close>Kapat</button></div></div></section>
+  <section id="missions" class="screen dim" hidden><div class="sheet"><h2>Bugünün görevleri</h2><div id="misList" class="list"></div><div class="row end"><button class="btn red" data-close>Kapat</button></div></div></section>
+  <section id="pause" class="screen dim" hidden><div class="sheet small"><h2>Çay molası</h2><div class="stack"><button class="btn red" id="resume">Devam et</button><button class="btn" id="mute2">Ses açık</button><button class="btn" id="quit">Ana menü</button></div></div></section>
 
-/* ===== DURUM ===== */
-let state = 'menu', P = null, B = null, obs = [], picks = [], shots = [], foes = [], fx = [], pops = [];
-let time = 0, runT = 0, dist = 0, nextObs = 0, hold = false, shake = 0, fireT = 0, endT = 0, tries = 0, bossFace = null, paused = false;
-
-function reset(toBoss) {
-  P = { x: W * .2, y: floorY - 34, vy: 0, energy: CFG.energy0, ammo: toBoss ? 40 : 0, shield: toBoss, inv: 0 };
-  obs = []; picks = []; shots = []; foes = []; fx = []; pops = [];
-  runT = 0; dist = 0; nextObs = 420; fireT = 0; endT = 0; B = null; hold = false; tries++;
-  state = 'run';
-  if (toBoss) startBoss();
-  $('menu').hidden = true;
-}
-function startBoss() {
-  state = 'boss'; obs = [];
-  P.energy = Math.min(100, P.energy + 25);
-  B = { x: W + 200, y: (ceilY + floorY) / 2, hp: CFG.bossHp, t: 0, atk: 2.2, kind: 0, hurt: 0, drop: 3 };
-  pop('Patron geldi!', W / 2, ceilY + 90, RED, 34);
-  beep(110, .6, 'sawtooth', 60, .08);
-}
-function finish(win) {
-  state = win ? 'win' : 'lose'; endT = 1.6; hold = false; foes = [];
-  if (win) { [440, 554, 659, 880].forEach((f, i) => setTimeout(() => beep(f, .16), i * 110)); }
-  else beep(300, .7, 'sawtooth', 50, .08);
-}
-function showEnd() {
-  const win = state === 'win';
-  $('ttl').textContent = win ? 'İzin onaylandı' : 'Mesaiye kaldın';
-  $('msg').textContent = win
-    ? 'Patronu yendin, çıkabilirsin. Deneme sayısı: ' + tries + '.'
-    : B ? 'Patronun kalan gücü: %' + Math.ceil(B.hp / CFG.bossHp * 100) + '. Daha çok zımba toplarsan daha sert vurursun.'
-        : 'Patrona ' + Math.ceil(CFG.runTime - runT) + ' saniye kalmıştı.';
-  $('start').textContent = 'Yeniden dene';
-  $('menu').hidden = false;
-  state = 'menu';
-}
-function pop(t, x, y, c = INK, s = 20) { pops.push({ t, x, y, c, s, l: 1.1 }); }
-function burst(x, y, c, n = 10) { for (let i = 0; i < n; i++) fx.push({ x, y, vx: rnd(-220, 220), vy: rnd(-260, 120), l: rnd(.3, .7), r: rnd(3, 8), c }); }
-function hurt(d) {
-  if (P.inv > 0) return;
-  P.inv = 1.2; shake = .3;
-  if (P.shield) { P.shield = false; pop('Klasör korudu', P.x + 40, P.y - 50, BLUE); beep(200, .2, 'triangle', 400); return; }
-  P.energy -= d; burst(P.x, P.y, RED); beep(180, .25, 'sawtooth', 60, .08);
-  if (P.energy <= 0) { P.energy = 0; finish(false); }
-}
-const touch = (x, y, w, h) => P.x + 22 > x && P.x - 22 < x + w && P.y + 28 > y && P.y - 32 < y + h;
-
-/* ===== ENGEL ÜRETİMİ ===== */
-function spawn() {
-  const ph = floorY - ceilY, x = W + 80, k = runT / CFG.runTime, r = Math.random();
-  const low = (t, f) => { const h = ph * f; obs.push({ t, x, y: floorY - h, w: 78, h }); };
-  const top = f => obs.push({ t: 'lamp', x, y: ceilY, w: 96, h: ph * f });
-  let free;
-  if (r < .3) { low('cabinet', rnd(.28, .46)); free = [ceilY + 40, floorY - ph * .5]; }
-  else if (r < .48) { low(Math.random() < .5 ? 'copier' : 'cooler', .27); free = [ceilY + 40, floorY - ph * .4]; }
-  else if (r < .7) { top(rnd(.28, .45)); free = [ceilY + ph * .55, floorY - 30]; }
-  else if (r < .85 && k > .2) { low('cabinet', .26); top(.26); free = [ceilY + ph * .42, floorY - ph * .42]; }
-  else { obs.push({ t: 'plane', x: x + 60, y: rnd(ceilY + 60, floorY - 70), w: 58, h: 30, v: 110, s: rnd(0, 6) }); free = [ceilY + 40, floorY - 40]; }
-  const gap = 375 - 75 * k, y = rnd(free[0], free[1]), q = Math.random();
-  if (q < .1) picks.push({ t: 'folder', x: x + gap * .5, y });
-  else { const t = q < .55 ? 'coffee' : 'stapler'; for (let i = 0; i < 3; i++) picks.push({ t, x: x + gap * .35 + i * 48, y }); }
-  nextObs = dist + gap;
-}
-
-/* ===== GÜNCELLEME ===== */
-function update(dt) {
-  time += dt; shake = Math.max(0, shake - dt);
-  fx = fx.filter(f => (f.l -= dt) > 0); fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 500 * dt; });
-  pops = pops.filter(p => (p.l -= dt) > 0); pops.forEach(p => p.y -= 30 * dt);
-  if (state === 'menu') { dist += 90 * dt; return; }
-  if (state === 'win' || state === 'lose') {
-    if (state === 'lose') { P.vy += CFG.gravity * dt; P.y = Math.min(floorY - 34, P.y + P.vy * dt); }
-    if ((endT -= dt) <= 0) showEnd();
-    return;
-  }
-  const sp = state === 'run' ? CFG.speed0 + (CFG.speed1 - CFG.speed0) * runT / CFG.runTime : 230;
-  dist += sp * dt; P.inv -= dt;
-  /* oyuncu */
-  P.vy = clamp(P.vy + (hold ? -CFG.thrust : CFG.gravity) * dt, -CFG.vmax, CFG.vmax);
-  P.y += P.vy * dt;
-  if (P.y > floorY - 34) { P.y = floorY - 34; P.vy = 0; }
-  if (P.y < ceilY + 36) { P.y = ceilY + 36; P.vy = 0; }
-  if (hold) for (let i = 0; i < 2; i++) fx.push({ x: P.x - 16 + rnd(-5, 5), y: P.y + 34, vx: rnd(-150, -40), vy: rnd(120, 300), l: rnd(.2, .45), r: rnd(5, 11), c: '#fff' });
-  /* toplananlar */
-  picks = picks.filter(o => {
-    o.x -= sp * dt;
-    if (touch(o.x - 16, o.y - 16, 32, 32)) {
-      if (o.t === 'coffee') { P.energy = Math.min(100, P.energy + CFG.coffee); beep(620, .07, 'square', 900); }
-      if (o.t === 'stapler') { P.ammo += CFG.staples; beep(460, .06, 'square', 520); }
-      if (o.t === 'folder') { P.shield = true; pop('Kalkan', o.x, o.y - 24, BLUE); beep(400, .2, 'triangle', 800); }
-      burst(o.x, o.y, AMBER, 5); return false;
-    }
-    return o.x > -60;
-  });
-  if (state === 'run') {
-    runT += dt;
-    if (dist > nextObs && runT < CFG.runTime - 2) spawn();
-    obs = obs.filter(o => {
-      o.x -= (sp + (o.v || 0)) * dt;
-      if (o.t === 'plane') o.y += Math.sin(time * 3 + o.s) * 60 * dt;
-      if (touch(o.x + 7, o.y + 5, o.w - 14, o.h - 10)) hurt(CFG.hit);
-      return o.x > -140;
-    });
-    if (state === 'run' && runT >= CFG.runTime) startBoss();
-  } else if (state === 'boss') boss(dt);
-}
-function boss(dt) {
-  B.t += dt; B.hurt -= dt;
-  const mid = (ceilY + floorY) / 2, amp = (floorY - ceilY) / 2 - 112;
-  B.x += (W - 105 - B.x) * Math.min(1, dt * 2.5);
-  B.y = mid + Math.sin(B.t * .9) * Math.max(20, amp);
-  if (B.t < 1.5) return;
-  /* oyuncunun otomatik atışı: zımba varsa güçlü, yoksa ataş */
-  if ((fireT -= dt) <= 0) {
-    const s = P.ammo > 0; if (s) P.ammo--;
-    fireT = s ? .26 : .38; shots.push({ x: P.x + 34, y: P.y, s }); beep(s ? 760 : 520, .04, 'square', 300, .02);
-  }
-  /* takviye */
-  if ((B.drop -= dt) <= 0) { B.drop = 3.2; picks.push({ t: Math.random() < .35 ? 'coffee' : 'stapler', x: W + 30, y: rnd(ceilY + 50, floorY - 40) }); }
-  /* saldırılar sırayla gelir, böylece oyuncu öğrenebilir */
-  if ((B.atk -= dt) <= 0) {
-    const bx = B.x - 70, rage = B.hp < CFG.bossHp * .45 ? .75 : 1;
-    if (B.kind === 0) {
-      pop('Acil!', bx, B.y - 95, RED, 28);
-      const a = Math.atan2(P.y - B.y, P.x - bx);
-      for (const d of [-.32, 0, .32]) foes.push({ t: 'mail', x: bx, y: B.y, vx: Math.cos(a + d) * 270, vy: Math.sin(a + d) * 270 });
-      B.atk = 1.9 * rage; beep(900, .12, 'square', 500);
-    } else if (B.kind === 1) {
-      foes.push({ t: 'meet', y: P.y, w: .95, a: .5 });
-      B.atk = 2.3 * rage; beep(300, .3, 'triangle', 600);
-    } else {
-      pop('Çıkmadan şuna baksana', B.x - 90, B.y - 95, INK, 22);
-      foes.push({ t: 'clock', x: bx, y: B.y, hp: 3, l: 6 });
-      B.atk = 2.6 * rage; beep(240, .2, 'square', 200);
-    }
-    B.kind = (B.kind + 1) % 3;
-  }
-  foes = foes.filter(f => {
-    if (f.t === 'meet') {
-      if (f.w > 0) { f.w -= dt; if (f.w <= 0) beep(140, .4, 'sawtooth', 90, .07); return true; }
-      if (Math.abs(P.y - f.y) < 50) hurt(CFG.hit);
-      return (f.a -= dt) > 0;
-    }
-    if (f.t === 'clock') {
-      const a = Math.atan2(P.y - f.y, P.x - f.x); f.x += Math.cos(a) * 135 * dt; f.y += Math.sin(a) * 135 * dt;
-      if ((f.l -= dt) <= 0 || f.hp <= 0) { burst(f.x, f.y, AMBER); return false; }
-    } else { f.x += f.vx * dt; f.y += f.vy * dt; }
-    if (touch(f.x - 14, f.y - 11, 28, 22)) { hurt(f.t === 'clock' ? CFG.hit : 15); return false; }
-    return f.x > -40 && f.y > ceilY - 12 && f.y < floorY + 20;
-  });
-  if (state !== 'boss') return;
-  shots = shots.filter(s => {
-    s.x += 620 * dt;
-    for (const f of foes) if (f.t === 'clock' && Math.hypot(f.x - s.x, f.y - s.y) < 28) { f.hp--; return false; }
-    if (s.x > B.x - 60 && Math.abs(s.y - B.y) < 92) {
-      B.hp -= s.s ? CFG.strong : CFG.weak; B.hurt = .1; burst(s.x, s.y, s.s ? AMBER : '#fff', 3);
-      if (B.hp <= 0) { B.hp = 0; burst(B.x, B.y, AMBER, 50); shake = .5; finish(true); }
-      return false;
-    }
-    return s.x < W + 30;
-  });
-}
-
-/* ===== ÇİZİM YARDIMCILARI ===== */
-function box(x, y, w, h, r, f, line = 3) { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = f; g.fill(); if (line) { g.lineWidth = line; g.strokeStyle = INK; g.stroke(); } }
-function oval(x, y, a, b, f, line = 3) { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fillStyle = f; g.fill(); if (line) { g.lineWidth = line; g.strokeStyle = INK; g.stroke(); } }
-function poly(p, f, line = 3) { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fillStyle = f; g.fill(); if (line) { g.lineWidth = line; g.lineJoin = 'round'; g.strokeStyle = INK; g.stroke(); } }
-function limb(p, c, w) { for (const [s, l] of [[INK, w + 6], [c, w]]) { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.lineCap = g.lineJoin = 'round'; g.lineWidth = l; g.strokeStyle = s; g.stroke(); } }
-function txt(t, x, y, s, c, al = 'left', halo) { g.font = '900 ' + s + 'px Figtree,system-ui,sans-serif'; g.textAlign = al; g.textBaseline = 'middle'; if (halo) { g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = halo; g.strokeText(t, x, y); } g.fillStyle = c; g.fillText(t, x, y); }
-
-/* ===== SAHNE ===== */
-function scene() {
-  const ph = floorY - ceilY;
-  g.fillStyle = AMBER; g.fillRect(0, 0, W, floorY);
-  /* pencereler ve şehir */
-  const wy = ceilY + ph * .12, wh = ph * .46, step = 330, o1 = dist * .3;
-  for (let i = Math.floor(o1 / step) - 1; i * step - o1 < W + 40; i++) {
-    const x = i * step - o1, m = ((i % 3) + 3) % 3;
-    if (m < 2) {
-      box(x, wy, 230, wh, 6, '#7fd0ff', 0);
-      g.save(); g.beginPath(); g.rect(x, wy, 230, wh); g.clip();
-      for (let b = 0; b < 6; b++) { const bh = wh * (.3 + ((b * 37 + m * 23) % 50) / 100); g.fillStyle = b % 2 ? '#3f8fe0' : '#5aa9f0'; g.fillRect(x + b * 42 - 8, wy + wh - bh, 40, bh); g.fillStyle = '#d8f1ff'; for (let q = 0; q < 4; q++) g.fillRect(x + b * 42 + 2 + (q % 2) * 14, wy + wh - bh + 12 + (q >> 1) * 20, 7, 9); }
-      g.restore();
-      g.lineWidth = 8; g.strokeStyle = '#fff'; g.strokeRect(x, wy, 230, wh); g.fillStyle = '#fff'; g.fillRect(x + 111, wy, 8, wh);
-    } else {
-      box(x + 40, wy + 10, 130, 92, 4, '#fff', 0); g.fillStyle = RED; g.fillRect(x + 50, wy + 20, 110, 46);
-      poly([[x + 60, wy + 62], [x + 92, wy + 30], [x + 112, wy + 48], [x + 126, wy + 36], [x + 150, wy + 62]], '#fff', 0);
-      txt('Sinerji', x + 105, wy + 84, 18, INK, 'center');
-    }
-  }
-  /* bölmeler ve masalar */
-  const o2 = dist * .6, st2 = 260;
-  g.fillStyle = '#f2a313'; g.fillRect(0, floorY - ph * .27, W, ph * .27);
-  for (let i = Math.floor(o2 / st2) - 1; i * st2 - o2 < W + 40; i++) {
-    const x = i * st2 - o2, y = floorY - ph * .27;
-    g.fillStyle = '#d98a08'; g.fillRect(x, y - 12, 10, ph * .27 + 12);
-    g.fillRect(x + 70, y - 34, 62, 40); g.fillStyle = '#ffd873'; g.fillRect(x + 76, y - 28, 50, 28);
-    g.fillStyle = '#d98a08'; g.fillRect(x + 95, y + 4, 12, 10); g.fillRect(x + 40, y + 12, 170, 9);
-  }
-  /* tavan ve zemin */
-  g.fillStyle = INK; g.fillRect(0, 0, W, ceilY);
-  g.fillStyle = BLUE; g.fillRect(0, floorY, W, H - floorY);
-  g.fillStyle = '#0f349c'; const o3 = dist % 120;
-  for (let y = 0, r = 0; floorY + 12 + y < H; y += 60, r++) for (let x = -o3 - 120 + (r % 2) * 60; x < W; x += 120) g.fillRect(x, floorY + 12 + y, 60, 60);
-  g.fillStyle = '#fff'; g.fillRect(0, floorY, W, 9); g.fillStyle = INK; g.fillRect(0, floorY - 3, W, 4);
-}
-function drawObs(o) {
-  const { x, y, w, h } = o;
-  if (o.t === 'cabinet') {
-    const n = Math.max(1, Math.round(h / 52)), dh = h / n;
-    for (let i = 0; i < n; i++) { box(x, y + i * dh, w, dh, 4, i % 2 ? '#c91d17' : RED); box(x + 12, y + i * dh + dh * .22, w - 24, dh * .3, 3, '#fff', 2); box(x + w / 2 - 12, y + i * dh + dh * .66, 24, 6, 3, INK, 0); }
-  } else if (o.t === 'copier') {
-    box(x + 6, y + h * .35, w - 12, h * .65, 5, '#fff'); box(x, y + h * .12, w, h * .3, 6, RED); box(x + 10, y, w - 26, h * .14, 3, INK, 0);
-    box(x - 14, y + h * .55, 30, 8, 2, '#fff', 2); oval(x + w - 18, y + h * .26, 5, 5, AMBER, 2);
-  } else if (o.t === 'cooler') {
-    box(x + 8, y + h * .42, w - 16, h * .58, 5, RED); box(x + 14, y, w - 28, h * .46, 12, '#8fdcff'); oval(x + w / 2, y + h * .2, 6, 6, '#fff', 0); box(x + 24, y + h * .56, w - 48, h * .16, 3, '#fff', 2);
-  } else if (o.t === 'lamp') {
-    g.fillStyle = INK; g.fillRect(x + 20, y, 5, h - 34); g.fillRect(x + w - 25, y, 5, h - 34);
-    box(x, y + h - 36, w, 24, 5, RED); box(x + 8, y + h - 14, w - 16, 14, 6, '#fff8c9');
-  } else {
-    g.save(); g.translate(x, y + 15); poly([[0, 0], [58, -18], [44, 14]], '#fff'); poly([[0, 0], [44, 14], [26, 18]], RED); g.restore();
-  }
-}
-function drawPick(o) {
-  g.save(); g.translate(o.x, o.y + Math.sin(time * 5 + o.x * .02) * 4);
-  oval(0, 0, 24, 24, 'rgba(255,255,255,.75)', 0);
-  if (o.t === 'coffee') { g.lineWidth = 4; g.strokeStyle = INK; g.beginPath(); g.arc(11, 0, 7, -1.5, 1.5); g.stroke(); box(-13, -10, 24, 22, 5, '#fff'); box(-10, -8, 18, 6, 2, '#6b3a1c', 0); }
-  else if (o.t === 'stapler') { box(-17, 5, 34, 7, 3, INK, 0); poly([[-16, 3], [-14, -7], [14, -11], [17, 0]], BLUE); }
-  else { box(-16, -13, 16, 8, 3, '#00a05a'); box(-16, -9, 32, 23, 3, '#00c46e'); box(-9, -2, 18, 6, 1, '#fff', 0); }
-  g.restore();
-}
-function drawPlayer() {
-  const p = P; if (p.inv > 0 && state !== 'lose' && Math.floor(time * 14) % 2) return;
-  g.save(); g.translate(p.x, p.y); g.rotate(state === 'lose' ? -.5 : clamp(p.vy / 2600, -.16, .16));
-  /* sandalye */
-  box(-30, -26, 12, 42, 6, INK, 0); box(-28, 10, 46, 11, 5, INK, 0); g.fillStyle = INK; g.fillRect(-6, 18, 6, 10); limb([[-18, 29], [12, 29]], '#7a86a8', 3); oval(-18, 32, 4, 4, INK, 0); oval(12, 32, 4, 4, INK, 0);
-  /* yangın tüpü */
-  g.save(); g.translate(-38, 4); box(-9, -20, 19, 38, 8, RED); box(-6, -8, 13, 11, 2, '#fff', 0); box(-4, -28, 9, 8, 2, INK, 0); limb([[2, -24], [14, -20], [16, 26]], INK, 1); poly([[10, 24], [22, 24], [25, 36], [7, 36]], INK, 0); g.restore();
-  /* bacak, gövde, kravat, kafa */
-  limb([[-6, 6], [18, 8], [24, 24 + (hold ? -6 : 0)]], '#33406b', 9); box(18, 22 + (hold ? -6 : 0), 17, 8, 4, INK, 0);
-  box(-15, -20, 27, 32, 9, '#fff');
-  const f = Math.sin(time * 14) * 5; poly([[2, -17], [8, -17], [-14, -6 + f], [-22, -9 + f]], RED, 2);
-  limb([[-2, -10], [12, -4], [25, state === 'boss' ? -8 : -2]], '#fff', 7); oval(27, state === 'boss' ? -8 : -2, 5, 5, '#f3b98c', 2);
-  if (state === 'boss') { box(24, -15, 22, 7, 2, BLUE, 2); }
-  oval(1, -36, 16, 17, '#f3b98c');
-  g.beginPath(); g.ellipse(0, -42, 17, 13, 0, Math.PI * .95, Math.PI * 1.95); g.fillStyle = '#4a2a17'; g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
-  oval(5, -36, 5, 5, '#fff', 2); oval(14, -36, 4, 5, '#fff', 2); oval(6, -36, 2, 2, INK, 0); oval(15, -36, 1.8, 2, INK, 0);
-  if (hold) oval(9, -26, 4, 4, INK, 0); else { g.beginPath(); g.moveTo(5, -26); g.lineTo(13, -27); g.lineWidth = 2.5; g.stroke(); }
-  if (p.shield) { g.beginPath(); g.ellipse(0, -4, 52, 52, 0, 0, 7); g.lineWidth = 5; g.strokeStyle = '#00c46e'; g.stroke(); g.fillStyle = 'rgba(0,196,110,.16)'; g.fill(); }
-  g.restore();
-}
-function drawBoss(b) {
-  g.save(); g.translate(b.x + (b.hurt > 0 && !calm ? 5 : 0), b.y);
-  const win = state === 'win', a = win ? -70 : Math.sin(time * 4) * 8;
-  /* makam koltuğu */
-  box(-46, -66, 108, 138, 26, '#6e1512'); for (const y of [-30, 10]) oval(46, y, 4, 4, AMBER, 0); g.fillStyle = INK; g.fillRect(2, 72, 12, 14); box(-34, 82, 84, 11, 5, INK, 0);
-  /* takım elbise */
-  poly([[-52, 76], [-46, 14], [-22, -2], [34, -2], [54, 16], [58, 76]], '#33406b'); poly([[-16, -2], [22, -2], [2, 40]], '#fff'); poly([[-3, 2], [8, 2], [11, 42], [2, 54], [-7, 42]], AMBER);
-  limb([[-44, 26], [-68, 34 + a * .3], [-84, 10 + a]], '#33406b', 17); oval(-86, 5 + a, 11, 11, '#e9a77a');
-  if (win) { limb([[52, 26], [70, 10], [78, -30]], '#33406b', 15); oval(79, -36, 11, 11, '#e9a77a'); box(-112, -108, 58, 36, 4, '#fff'); txt('İzin', -83, -90, 20, '#008a4d', 'center'); }
-  /* kafa */
-  if (bossFace) { g.save(); g.beginPath(); g.ellipse(2, -52, 45, 54, 0, 0, 7); g.clip(); g.drawImage(bossFace, -43, -106, 90, 108); g.restore(); g.beginPath(); g.ellipse(2, -52, 45, 54, 0, 0, 7); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); }
-  else {
-    oval(44, -48, 9, 12, '#e9a77a'); oval(2, -50, 42, 48, '#f0b48a');
-    poly([[32, -84], [46, -58], [40, -40], [34, -58], [24, -74]], '#8a8f9f'); poly([[-32, -80], [-10, -100], [24, -98], [36, -80], [10, -86]], '#8a8f9f');
-    oval(-18, -54, 9, 9, '#fff'); oval(8, -54, 9, 9, '#fff'); oval(-21, -53, 3.5, 3.5, INK, 0); oval(5, -53, 3.5, 3.5, INK, 0);
-    limb([[-30, win ? -72 : -70], [-11, win ? -72 : -62]], INK, 1); limb([[1, win ? -72 : -62], [20, win ? -72 : -70]], INK, 1);
-    oval(-8, -40, 8, 7, '#e9a77a'); if (win) { g.beginPath(); g.arc(-6, -28, 12, .2, 2.9); g.lineWidth = 4; g.strokeStyle = INK; g.stroke(); } else box(-20, -27, 26, 10, 4, '#fff');
-  }
-  g.restore();
-}
-function drawFoe(f) {
-  if (f.t === 'meet') {
-    if (f.w > 0) { g.globalAlpha = .35 + .3 * Math.sin(time * 22); g.fillStyle = RED; g.fillRect(0, f.y - 23, W, 46); g.globalAlpha = 1; txt('Toplantı çağrısı: kaç!', W * .42, f.y, 22, '#fff', 'center', RED); }
-    else { const e = B ? B.x - 60 : W; g.fillStyle = RED; g.fillRect(0, f.y - 25, e, 50); g.fillStyle = '#fff'; g.fillRect(0, f.y - 13, e, 26); txt('Toplantı  Toplantı  Toplantı  Toplantı', 10, f.y, 20, RED); }
-  } else if (f.t === 'mail') { box(f.x - 18, f.y - 12, 36, 25, 3, '#fff'); g.beginPath(); g.moveTo(f.x - 17, f.y - 11); g.lineTo(f.x, f.y + 3); g.lineTo(f.x + 17, f.y - 11); g.stroke(); oval(f.x + 17, f.y - 12, 7, 7, RED, 2); }
-  else { oval(f.x, f.y, 27, 27, '#fff', 5); txt('17.55', f.x, f.y, 15, RED, 'center'); box(f.x - 19, f.y - 33, 12, 8, 3, RED, 2); box(f.x + 7, f.y - 33, 12, 8, 3, RED, 2); }
-}
-function hud() {
-  const bw = Math.min(190, W * .3);
-  txt('Enerji', 16, 17, 15, '#fff'); box(16, 28, bw, 18, 9, '#3a4667', 0);
-  if (P.energy > 0) box(16, 28, Math.max(18, bw * P.energy / 100), 18, 9, P.energy < 30 ? RED : AMBER, 0);
-  txt('Zımba', bw + 34, 17, 15, '#fff'); txt(P.ammo, bw + 34, 38, 22, P.ammo ? AMBER : '#aab3cc');
-  const x = bw + 104, w = W - x - 16;
-  txt(B ? 'Patron' : 'Patrona kalan', x, 17, 15, '#fff'); box(x, 28, w, 18, 9, '#3a4667', 0);
-  const k = B ? B.hp / CFG.bossHp : runT / CFG.runTime;
-  if (k > 0) box(x, 28, Math.max(18, w * k), 18, 9, B ? RED : '#fff', 0);
-}
-function draw() {
-  g.setTransform(dpr * sc, 0, 0, dpr * sc, 0, 0);
-  if (shake > 0 && !calm) g.translate(rnd(-6, 6), rnd(-6, 6));
-  scene();
-  if (state === 'menu') {
-    /* vitrin: iki rakip karşı karşıya */
-    const y = ceilY + Math.min(floorY - ceilY, Math.max(230, H * .45)) * .5;
-    const keepP = P, keepH = hold; hold = true; P = { x: W * .24, y: y + 10 + Math.sin(time * 2) * 14, vy: -100, inv: 0 };
-    drawPlayer(); P = keepP; hold = keepH;
-    drawBoss({ x: W * .74, y: y + 20 + Math.sin(time * 1.6) * 10, hurt: 0 });
-    return;
-  }
-  obs.forEach(drawObs); picks.forEach(drawPick);
-  if (B) drawBoss(B);
-  foes.forEach(drawFoe);
-  shots.forEach(s => s.s ? box(s.x - 9, s.y - 5, 20, 9, 2, '#fff', 3) : oval(s.x, s.y, 8, 4, '#aab3cc', 2));
-  fx.forEach(f => { g.globalAlpha = clamp(f.l * 3, 0, 1); oval(f.x, f.y, f.r, f.r, f.c, 0); }); g.globalAlpha = 1;
-  drawPlayer();
-  pops.forEach(p => { const m = p.t.length * p.s * .3; txt(p.t, clamp(p.x, m, W - m), p.y, p.s, p.c, 'center', '#fff'); });
-  hud();
-  if (state === 'run' && runT < 4) txt('Basılı tut: yüksel   Bırak: in', W / 2, floorY - (floorY - ceilY) * .8, 24, INK, 'center', '#fff');
-  if (paused) { g.fillStyle = 'rgba(23,32,58,.6)'; g.fillRect(0, 0, W, H); txt('Durdu. Devam için dokun.', W / 2, H * .4, 28, '#fff', 'center'); }
-}
-let last = 0;
-function loop(t) {
-  let dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
-  if (!paused) while (dt > 0) { const s = Math.min(dt, 1 / 90); update(s); dt -= s; }
-  draw(); requestAnimationFrame(loop);
-}
-
-/* ===== KONTROL ===== */
-const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; } };
-const down = e => { e.preventDefault(); wake(); paused = false; hold = state === 'run' || state === 'boss'; }, up = () => { hold = false; };
-cv.addEventListener('pointerdown', down);
-addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('blur', up);
-addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('keydown', e => { if (e.code === 'Space' && (state === 'run' || state === 'boss')) { if (e.repeat) e.preventDefault(); else down(e); } });
-addEventListener('keyup', e => { if (e.code === 'Space') up(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'run' || state === 'boss')) { paused = true; hold = false; } });
-$('start').onclick = e => { e.currentTarget.blur(); wake(); reset(false); };
-$('skip').onclick = e => { e.currentTarget.blur(); wake(); reset(true); };
-$('mute').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Ses kapalı' : 'Ses açık'; e.currentTarget.setAttribute('aria-pressed', muted); e.currentTarget.blur(); };
-
-/* ===== FOTOĞRAF: her şey tarayıcı içinde kalır ===== */
-const cc = $('crop'), c = cc.getContext('2d', { willReadFrequently: true });
-let img = null, off = { x: 0, y: 0 }, drag = null;
-function placeImg(ctx) {
-  const s = Math.max(200 / img.width, 240 / img.height) * $('zoom').value, w = img.width * s, h = img.height * s;
-  off.x = clamp(off.x, -(w - 200) / 2, (w - 200) / 2); off.y = clamp(off.y, -(h - 240) / 2, (h - 240) / 2);
-  ctx.drawImage(img, 100 - w / 2 + off.x, 120 - h / 2 + off.y, w, h);
-}
-function drawCrop() {
-  c.clearRect(0, 0, 200, 240); placeImg(c);
-  c.beginPath(); c.rect(0, 0, 200, 240); c.ellipse(100, 120, 97, 117, 0, 0, 7, true); c.fillStyle = 'rgba(255,255,255,.8)'; c.fill();
-  c.beginPath(); c.ellipse(100, 120, 97, 117, 0, 0, 7); c.lineWidth = 5; c.strokeStyle = INK; c.stroke();
-}
-$('file').onchange = e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const u = URL.createObjectURL(f), im = new Image();
-  im.onload = () => { img = im; off = { x: 0, y: 0 }; $('zoom').value = 1; $('menu').hidden = true; $('cropper').hidden = false; drawCrop(); };
-  im.onerror = () => { $('msg').textContent = 'Bu dosya açılamadı. JPG veya PNG bir fotoğraf dene.'; };
-  im.src = u;
-};
-$('zoom').oninput = drawCrop;
-cc.onpointerdown = e => { drag = { x: e.clientX - off.x, y: e.clientY - off.y }; cc.setPointerCapture(e.pointerId); };
-cc.onpointermove = e => { if (drag) { off.x = e.clientX - drag.x; off.y = e.clientY - drag.y; drawCrop(); } };
-cc.onpointerup = cc.onpointercancel = () => { drag = null; };
-const closeCrop = () => { $('cropper').hidden = true; $('menu').hidden = false; };
-$('cancel').onclick = closeCrop;
-$('ok').onclick = () => {
-  const o = document.createElement('canvas'); o.width = 200; o.height = 240;
-  const x = o.getContext('2d', { willReadFrequently: true }); placeImg(x);
-  /* çizgi film etkisi: canlı renk + az sayıda ton */
-  const d = x.getImageData(0, 0, 200, 240), a = d.data, step = 36;
-  for (let i = 0; i < a.length; i += 4) {
-    const l = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11, q = Math.min(255, Math.round(l / step) * step + 12), k = q / Math.max(l, 1);
-    for (let j = 0; j < 3; j++) a[i + j] = clamp(q + (a[i + j] * k - q) * 1.35, 0, 255);
-  }
-  x.putImageData(d, 0, 0); bossFace = o; $('fileT').textContent = 'Fotoğrafı değiştir'; closeCrop();
-};
-
-addEventListener('resize', resize); resize(); requestAnimationFrame(loop);
-</script>
+  <section id="end" class="screen dim" hidden>
+    <div class="sheet wide">
+      <div class="endLeft"><h2 id="endTitle"></h2><p id="endLine"></p>
+        <div class="nums"><div><b id="endM">0</b><span>metre</span></div><div><b id="endC">0</b><span>jeton</span></div></div>
+        <div id="endMis" class="list tight"></div></div>
+      <div class="endRight"><div id="fal"></div><div class="stack" id="endBtns"></div></div>
+    </div>
+  </section>
+  <div id="load"><b>Patrona Karşı</b><div class="bar"><i></i></div></div>
+</div>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
