@@ -34,6 +34,18 @@ export function createUI(game) {
   const mute = () => { save.muted = !save.muted; audio.setMuted(save.muted); store(); muteTxt(); }, muteTxt = () => { $('mute2').textContent = save.muted ? 'Ses kapalı' : 'Ses açık'; $('mute').classList.toggle('muted', save.muted); };
   $('mute').onclick = $('mute2').onclick = tap(mute); muteTxt();
 
+  /* Arkadaşına gönder: adres sabittir, test eklerini (#hepsi, #bolum3) ve kaydı taşımaz; arkadaş kendi telefonunda sıfırdan başlar */
+  const LINK = 'https://haydoriyente.github.io/patrona-karsi/';
+  const copied = async () => {
+    try { await navigator.clipboard.writeText(LINK); return true; } catch (e) { /* eski tarayıcı: gizli alandan kopyala */ }
+    const i = document.createElement('textarea'); i.value = LINK; i.readOnly = true; i.style.cssText = 'position:fixed;opacity:0;font-size:16px'; document.body.append(i); i.select(); i.setSelectionRange(0, LINK.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* izin yok */ } i.remove(); return ok;
+  };
+  $('share').onclick = tap(async () => {
+    if (navigator.share) try { await navigator.share({ title: 'Patrona Karşı', text: 'Patronunun fotoğrafını yükle, sonra onu yen!', url: LINK }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    toast(await copied() ? 'Link kopyalandı, arkadaşına yapıştır' : 'Gönderilecek link: <b>haydoriyente.github.io/patrona-karsi</b>');
+  });
+
   /* ---- Dükkân ve görevler ---- */
   function shop() {
     $('purse').textContent = save.coins + ' jeton';

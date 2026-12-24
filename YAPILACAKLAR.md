@@ -4,7 +4,10 @@ Sürüm 3 (beş bölüm) oynandı ve beğenildi. Sıradaki işler, 25 Aralık 20
 
 - [ ] **Dükkâna yeni özellikler ekle.** Şu an dört ürün var (Demli çay, Ağır zımba, Güçlü mıknatıs, Hazır klasör). Hepsi toplam 4.300 jetona bitiyor, sonra jeton harcanacak yer kalmıyor. Haydar hepsini aldı, 2.262 jetonu boşta.
 - [ ] **Yeni görevler ekle.** Şu an 22 görev var, aynı anda üçü görünüyor.
-- [ ] **"Arkadaşına gönder" düğmesi ekle.** Telefonun paylaşım ekranını açıp oyunun temiz linkini göndersin: https://haydoriyente.github.io/patrona-karsi/ (sonunda `#hepsi`, `#bolum3` gibi test eki olmadan). Arkadaş zaten sıfırdan başlıyor, çünkü ilerleme yalnızca oynanan telefonda saklanıyor.
+
+## Yapıldı
+
+- [x] **"Arkadaşına gönder" düğmesi** (25 Aralık 2026). Ana menüde sol üstte. Telefonun paylaşım ekranını açar, açılamazsa linki kopyalar. Link hep temizdir, arkadaş sıfırdan başlar.
 
 ## Yapılmayacak
 
