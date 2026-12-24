@@ -1,4 +1,6 @@
 // Fotoğraftan karikatür verisi çıkarır. Her şey telefonda çalışır, fotoğraf cihazdan çıkmaz.
+import { trace } from './trace.js';
+
 const VENDOR = new URL('../../vendor/', import.meta.url).href;
 const fail = (code, msg) => Object.assign(new Error(msg), { code });
 
@@ -41,7 +43,7 @@ async function openSolution(dir, script, ctor, options) {
     await sol.initialize();
   } catch (e) { close(); throw e; }
   return {
-    close,
+    close, win: w,
     async run(src) {
       const c = d.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
       last = null; await sol.send({ image: c }); return last;
@@ -70,7 +72,7 @@ export async function detect(source, onProgress = () => {}) {
   onProgress(.02);
   await preload(files.map(f => VENDOR + f), n => { got += n; onProgress(.02 + .58 * Math.min(1, got / total)); });
 
-  let mesh, lm;
+  let mesh, lm, tris;
   try {
     mesh = await within(20000, openSolution('facemesh', 'face_mesh.js', 'FaceMesh', { maxNumFaces: 4, refineLandmarks: true, minDetectionConfidence: .5 }));
   } catch (e) { throw e.code ? e : fail('load', 'Yüz modeli açılamadı'); }
@@ -93,15 +95,17 @@ export async function detect(source, onProgress = () => {}) {
     const b = f.pts, cx = (b[234][0] + b[454][0]) / 2, cy = (b[10][1] + b[152][1]) / 2, R = f.size * 1.75;
     const g = await find(cx - R, cy - R, R * 2, R * 2, 720);
     lm = (g || f).pts;
-
+    const e = mesh.win.FACEMESH_TESSELATION || []; tris = []; for (let i = 0; i + 2 < e.length; i += 3) tris.push(e[i][0], e[i][1], e[i + 1][1]);
   } finally { mesh.close(); }
   onProgress(.84);
 
   // Dik, sabit ölçekli çalışma karesi: göz ortası (160,170), yüz yarı genişliği 64 piksel
   const e1 = lm[33], e2 = lm[263], roll = Math.atan2(e2[1] - e1[1], e2[0] - e1[0]);
   const mid = [(e1[0] + e2[0]) / 2, (e1[1] + e2[1]) / 2], half = Math.max(8, faceWidth(lm) / 2), k = 64 / half;
-  const valid = canvas(NW, NH), v = ctx2(valid), norm = canvas(NW, NH), g = ctx2(norm);
-  v.imageSmoothingQuality = 'high'; v.translate(NX, NY); v.rotate(-roll); v.scale(k, k); v.translate(-mid[0], -mid[1]); v.drawImage(src, 0, 0);
+  // hd: aynı karenin iki kat ayrıntılısı (yüzün biçimi ve saç telleri buradan okunur)
+  const hd = canvas(NW * 2, NH * 2), v = ctx2(hd), valid = canvas(NW, NH), norm = canvas(NW, NH), g = ctx2(norm), vg = ctx2(valid);
+  v.imageSmoothingQuality = vg.imageSmoothingQuality = 'high'; v.scale(2, 2); v.translate(NX, NY); v.rotate(-roll); v.scale(k, k); v.translate(-mid[0], -mid[1]); v.drawImage(src, 0, 0);
+  vg.drawImage(hd, 0, 0, NW, NH);
   g.fillStyle = '#b9b9b9'; g.fillRect(0, 0, NW, NH); g.drawImage(valid, 0, 0);
   const co = Math.cos(-roll), si = Math.sin(-roll);
   const pts = lm.map(p => { const x = (p[0] - mid[0]) * k, y = (p[1] - mid[1]) * k; return [NX + x * co - y * si, NY + x * si + y * co, p[2] * k]; });
@@ -117,7 +121,7 @@ export async function detect(source, onProgress = () => {}) {
     } catch { mask = null; }                            // maske olmadan da renkten gidilebilir
   }
   onProgress(.95);
-  return { norm, valid, mask, pts, res: half };
+  return { norm, valid, hd, mask, pts, tris, res: half };
 }
 const NW = 320, NH = 400, NX = 160, NY = 170;
 const faceWidth = p => Math.hypot(p[454][0] - p[234][0], p[454][1] - p[234][1], p[454][2] - p[234][2]);
@@ -275,7 +279,7 @@ function readHair(R, p, skin) {
   for (let a = 0; a < 13; a++) {
     const t = Math.PI * (1 + a / 12), dx = Math.cos(t), dy = Math.sin(t); let r = 0, end = 0;
     for (let q = 50; q < 210; q++) { const X = cx + dx * q, Y = cy + dy * q; if (!open(X, Y)) { end = q; break; } if (has(X, Y)) r = q; }
-    out.push({ r: r / HALF, cut: !!end && r > end - 5, end: (end || 210) / HALF });
+    out.push({ r: r / HALF, cut: !!end && r > end - 13, end: (end || 210) / HALF });
   }
   // Yanlardan sarkan saç: yüzün dışında, kulak hizasından omuza inen satırlar
   const sides = [-1, 1].map(s => [.15, .5, .85, 1.2, 1.55, 1.9].map(v => {
@@ -340,7 +344,7 @@ const OV = [4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], EX = 1.45, U = 11.5, EY 
 const hueOf = c => Math.atan2(c[2], c[1]) * 57.3, chr = c => Math.hypot(c[1], c[2]);
 const polar = (L, c, h) => [L, c * Math.cos(h / 57.3), c * Math.sin(h / 57.3)];
 /** Ten rengi gerçek ten aralığında tutulur; açıklık-koyuluk asla değiştirilmez, yalnızca renk canlılığı oyuna uyar. */
-function skinColour(s) { const L = clamp(s.skin[0], 22, 87); const usual = L > 60 ? mix(31, 19, (L - 60) / 27) : mix(20, 31, (L - 22) / 38);                 // bu açıklıkta bir tenin olağan canlılığı
+function skinColour(s) { const L = clamp(s.skin[0] + clamp(chr(s.raw) - 38, 0, 16) * .55, 22, 87); const usual = L > 60 ? mix(31, 19, (L - 60) / 27) : mix(20, 31, (L - 22) / 38);                 // bu açıklıkta bir tenin olağan canlılığı
   return s.grey ? polar(L, usual, 54) : polar(L, clamp(mix(usual, chr(s.skin), .3), 17, 33), clamp(mix(53, hueOf(s.skin), .7), 45, 61)); }
 
 function eyeColour(R, p, skinL, cast, haze, clear) {
@@ -385,6 +389,8 @@ function hairShape(h, geo, rough) {
   // Kameraya dönük yan belirler: kulağın arkasındaki karanlık zemin ya da koyu ceket saç sayılmaz
   const n = side.map(s => s.length), vis = geo.wl > .5 ? 0 : 1, sure = Math.abs(geo.yaw) > .1;
   if (h.ear[vis] > .45 && (Math.max(...n) < 3 || h.dark < 12)) side[0] = side[1] = []; else if (sure && Math.abs(n[0] - n[1]) > 1) side[1 - vis] = side[vis].map(q => [...q]); else if (n[0] !== n[1] && Math.min(...n) === 0) { const a = n[0] ? 0 : 1; side[a] = []; }
+  // önden çekimde yalnız bir yanda uzun görünen, ince saç çoğu kez arka plandır
+  if (!sure && Math.abs(side[0].length - side[1].length) > 1) { const a = side[0].length > side[1].length ? 0 : 1, w = avg(h.sides[a].slice(1, side[a].length).map(q => q.w)); if (w < .42) side[a].length = side[1 - a].length; }
   if (Math.max(side[0].length, side[1].length) < 3) { const thin = Math.min(h.sides[0][0].w, h.sides[1][0].w) < .36 && Math.abs(geo.yaw) < .3, k = thin ? 0 : Math.min(side[0].length, side[1].length); side[0].length = side[1].length = k; }
   const len = Math.max(side[0].length, side[1].length), long = len > 2;
   const base = i => mix(1.05, 1.54, Math.sin(i / 12 * Math.PI) ** 1.3), roof = i => mix(len ? 1.56 : 1.13, 1.8, Math.sin(i / 12 * Math.PI) ** (len ? 1 : .8));
@@ -443,12 +449,25 @@ export function measure(raw) {
   const bc = type === 'none' ? null : bd.mus.c, beard = { type, color: bc ? S([clamp(bc[0] * .8, 14, 70), clamp(bc[1] * .6, 1, 12), clamp(bc[2] * .6, -3, 18)]) : brow.color };
   // Saç
   const bald = h.none || (h.cover < .2 && !(shape && shape.len > 2)), covered = !bald && shape;
-  const hair = { style: covered ? 'photo' : h.none ? 'bald' : 'fringe', color: hc || (h.H ? hairColour(h, sk, 0) : '#5d3d2c') }; if (covered) { delete shape.len; hair.photo = shape; }
+  const hair = { style: covered ? 'photo' : h.none ? 'bald' : 'fringe', color: hc || (h.H ? hairColour(h, sk, 0) : '#5d3d2c') }; const hairLen = shape ? shape.len : 0; if (covered) { delete shape.len; hair.photo = shape; }
   // Gözlük
   const has = gl.sun || gl.score > .5, gc = gl.col, glasses = { type: !has ? 'none' : gl.round > .2 && !gl.sun ? 'round' : 'square', color: S([clamp(gc[0], 14, 62), clamp(gc[1] * 1.25, -45, 66), clamp(gc[2], -45, 45)]), w: 32, h: r2(clamp(16 + gl.y * 15, 20, 26)) }; if (gl.sun) { glasses.tint = '#2b1240'; glasses.color = '#2b2233'; }
   const line = { n: r2(clamp((bd.cheek.d - 3) / 14 - smile * .3, 0, .6)), f: 0, e: 0 };
   const ears = hair.photo && hair.photo.side.every(s => s.length > 1) ? 0 : 1;
-  return { v: 1, skin, w: 1, oval, eyeY: EY, eye: eyeF, brow, nose, mouth, ear: { s: 1.05, show: ears }, blush: sk.skin[0] < 45 ? .5 : .85, line, hair, beard, glasses, ring: null };
+  const face = { v: 2, look: 'port', skin, w: 1, oval, eyeY: EY, eye: eyeF, brow, nose, mouth, ear: { s: 1.05, show: ears }, blush: sk.skin[0] < 45 ? .5 : .85, line, hair, beard, glasses, ring: null };
+  return portrait(face, raw, { g, R, sk, h, gl, paint, side: covered ? hair.photo.side : null, out: covered ? hair.photo.out : null, len: hairLen });
+}
+/** Karikatür verisine fotoğrafın kendi biçimini (p) ekler; izleme başarısız olursa yüz eski çizimle kalır. */
+function portrait(face, raw, { g, R, sk, h, gl, paint, side, out, len }) {
+  let t; try { t = trace(raw, { F: g.F, wl: g.wl, yaw: g.yaw, gap: g.gap, R, sk, h, sun: gl.sun, paint, side, out, len, lab: rgb2lab }); } catch { face.look = 'toon'; return face; }
+  // uzun saçın rengi kütlenin içinden okunur; kısa saçta alttan ten göründüğü için ilk okuma daha doğrudur
+  const { p, type, glass } = t; face.p = p; face.hairSil = 1; face.hair.own = face.hair.style; if (p.h && p.h.col && len > 0) face.hair.color = hairColour({ ...h, ...p.h.col }, sk, len); if (p.h) delete p.h.col; face.brow.th0 = face.brow.th;
+  if (glass) {
+    const r = p.gl.r, y = a => r[a] * Math.sin(a / 16 * Math.PI), x = a => r[a] * Math.cos(a / 16 * Math.PI), cat = y(28) < y(24) - 1.5 && x(28) > 19, rnd = Math.max(...r) / Math.min(...r) < 1.28; face.glasses.type = face.glasses.own = cat ? 'cat' : rnd ? 'round' : 'square';
+    if (!gl.sun && p.glCol) { const [T, A, B] = p.glCol, L = 116 * (2 ** T) ** (1 / 3) - 16, q = clamp(chr([0, A, B]) * 1.35, 0, 66), hu = hueOf([0, A, B]); face.glasses.color = lab2hex(polar(clamp(L * (.7 + .3 * sk.gain), 14, 62), chr([0, A, B]) < 9 ? 5 : q, hu)); }
+  } else { face.glasses.type = 'none'; delete face.glasses.tint; }
+  if (p.ring) face.ring = '#ffc928'; delete p.ring; delete p.glCol; if (type !== 'none' || face.beard.type !== 'none') { if (type !== 'none' && face.beard.type === 'none') face.beard.color = lab2hex([clamp(sk.raw[0] * .34, 14, 40), 4, 7]); face.beard.type = type; }
+  return face;
 }
 
 /**

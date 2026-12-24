@@ -1,55 +1,17 @@
 // Patronun yüzü: küçük bir JSON'dan oyunun çizgi film stilinde, canlı mimikli baş çizer. Fotoğraf pikseli kullanmaz.
 import { PAL, sprite, put, dropSprites, cel, oval, clamp, lerp, hash } from '../gfx.js';
-
-/* ------------------------------------------------ renk ------------------------------------------------ */
-const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const hex = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
-const mix = (a, b, k) => { const p = rgb(a), q = rgb(b); return hex(p.map((v, i) => lerp(v, q[i], k))); };
-const lum = h => { const [r, g, b] = rgb(h); return (.3 * r + .59 * g + .11 * b) / 255; };
-const alpha = (h, a) => h + Math.round(clamp(a, 0, 1) * 255).toString(16).padStart(2, '0');
-/** Bir ten renginden gölge, çizgi, ışık ve allık türetir; ana ton hiç değişmez. */
-function skinTones(c) {
-  const l = lum(c);
-  return { base: c, shade: mix(c, l > .45 ? '#a02a6c' : '#3a0f4a', .27), deep: mix(c, '#5c1145', .5), line: mix(c, '#3a0c3c', .68), light: mix(c, '#fff2cf', l > .45 ? .5 : .26), blush: mix(c, '#ff2f55', .42) };
-}
-function hairTones(c) {
-  const l = lum(c);
-  return { base: c, shade: mix(c, PAL.ink, l > .5 ? .34 : .42), deep: mix(c, PAL.ink, .62), light: mix(c, l > .5 ? '#fffbe6' : l > .2 ? '#ffc48a' : '#8f86d8', l > .5 ? .6 : .34), shine: mix(c, l > .2 ? '#fff6dc' : '#cdd3ff', l > .5 ? .85 : .5) };
-}
-
-/* ------------------------------------------------ eğri yardımcıları ------------------------------------------------ */
-/** Catmull-Rom ile noktalardan geçen eğriyi n eşit aralıklı noktaya örnekler. */
-function curve(P, n) {
-  const raw = [], m = 14;
-  for (let i = 0; i < P.length - 1; i++) {
-    const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)];
-    for (let k = 0; k < m; k++) { const t = k / m, t2 = t * t, t3 = t2 * t; raw.push([0, 1].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3))); }
-  }
-  raw.push(P[P.length - 1]);
-  const S = [0]; for (let i = 1; i < raw.length; i++) S.push(S[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
-  const out = []; let j = 0;
-  for (let i = 0; i < n; i++) { const s = S[S.length - 1] * i / (n - 1); while (j < S.length - 2 && S[j + 1] < s) j++; const k = (s - S[j]) / (S[j + 1] - S[j] || 1); out.push([lerp(raw[j][0], raw[j + 1][0], k), lerp(raw[j][1], raw[j + 1][1], k)]); }
-  return out;
-}
-const line = (pts, close) => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); if (close) p.closePath(); return p; };
-/** Ucu incelen fırça darbesi */
-function brush(pts, w, w0 = .1, w1 = .1) {
-  const a = [], b = [], n = pts.length;
-  pts.forEach((p, i) => { const q = pts[Math.min(n - 1, i + 1)], o = pts[Math.max(0, i - 1)], dx = q[0] - o[0], dy = q[1] - o[1], l = Math.hypot(dx, dy) || 1, t = i / (n - 1), k = w / 2 * (t < .5 ? lerp(w0, 1, Math.sin(t * Math.PI)) : lerp(w1, 1, Math.sin(t * Math.PI))); a.push([p[0] - dy / l * k, p[1] + dx / l * k]); b.unshift([p[0] + dy / l * k, p[1] - dx / l * k]); });
-  return line([...a, ...b], true);
-}
-const stroke = (g, p, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(p); };
-const quad = (a, b, c, n = 14) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1), u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; });
+import { rgb, mix, lum, alpha, skinTones, hairTones, curve, line, brush, stroke, quad } from './pen.js';
+import { drawPortrait } from './portrait.js';
 
 /* ------------------------------------------------ kafa ------------------------------------------------ */
 const TOP = -120, CHIN = 110;
 /** Yarım yüz konturundan tam baş: şakaktan tepeye kubbe, aşağıda ölçülen çene hattı. */
 function headGeo(f) {
-  const half = f.oval.map(([x, y]) => [x * f.w, y]), s = half[0], dome = [[s[0] * .93, s[1] - 26], [s[0] * .74, s[1] - 55], [s[0] * .42, TOP + 6]];
-  const right = [...dome.reverse(), ...half], ring = [[0, TOP], ...right, [0, CHIN + .5], ...right.map(([x, y]) => [-x, y]).reverse(), [0, TOP]];
+  const half = f.oval.map(([x, y]) => [x * f.w, y]), s = half[0], top = f.top ?? TOP, dome = f.dome || [[s[0] * .93, s[1] - 26], [s[0] * .74, s[1] - 55], [s[0] * .42, TOP + 6]];
+  const right = [...[...dome].reverse(), ...half], ring = [[0, top], ...right, [0, CHIN + .5], ...right.map(([x, y]) => [-x, y]).reverse(), [0, top]];
   const pts = curve(ring, 150), edge = y => { let b = 87; for (let i = 1; i < 75; i++) if ((pts[i][1] - y) * (pts[i - 1][1] - y) <= 0) b = pts[i][0]; return b; };
   const radius = (t, cy) => { const c = Math.cos(t), s = Math.sin(t); let b = 0; for (const [x, y] of pts) { const d = x * c + (y - cy) * s; if (Math.abs((y - cy) * c - x * s) < 5 && d > b) b = d; } return b; };
-  return { path: line(pts, true), edge, radius, HW: edge(0) };
+  return { path: line(pts, true), pts: pts.slice(0, -1), edge, radius, HW: edge(0) };
 }
 
 /* ------------------------------------------------ saç ------------------------------------------------ */
@@ -284,9 +246,9 @@ const E = {
   beaten: { by: -2, ba: -.42, bs: 5, lid: .12, slant: -.25, low: .1, es: 1.05, ps: 1, mw: 1, mc: -4, ma: 4, mo: 10, mr: .1, teeth: 0, tongue: .4, jaw: .35, flush: .1, sx: 1.02, sy: .98, rot: .13, ny: 1, dizzy: 1, wave: 3.4, shut: 0 },
   happy: { by: -6, ba: -.08, bs: 0, lid: .06, slant: -.08, low: .42, es: 1, ps: 1.06, mw: 1.18, mc: 12, ma: 0, mo: 17, mr: .1, teeth: 1, tongue: .7, jaw: .4, flush: 0, sx: 1.01, sy: .995, rot: .02, ny: -1, dizzy: 0, wave: 0, shut: 0 }
 };
-const KEYS = Object.keys(E.smug);
-function pose(st) {
-  const to = E[st.expr] || E.smug, from = st.from && E[st.from], k = from && st.k !== undefined ? clamp(st.k, 0, 1) : 1; if (!from || k === 1) return { ...to };
+const KEYS = Object.keys(E.smug), PORT = { ...E, smug: { ...E.smug, ba: -.03, by: -2.5, bs: 5, lid: .12 }, angry: { ...E.angry, ba: .42, lid: .1 } };       // portrede ölçülü kendini beğenmişlik
+function pose(st, T = E) {
+  const to = T[st.expr] || T.smug, from = st.from && T[st.from], k = from && st.k !== undefined ? clamp(st.k, 0, 1) : 1; if (!from || k === 1) return { ...to };
   const e = k * k * (3 - 2 * k), o = {}; for (const n of KEYS) o[n] = lerp(from[n], to[n], e); return o;
 }
 
@@ -363,6 +325,8 @@ function drawMouth(g, f, m, st, dy) {
   g.restore();
 }
 
+const KIT = { headGeo, hairGeo, frontPath, drawBackHair, drawFrontHair, drawScarf, drawEars, drawGlasses, beard, drawMoustache, pose: st => pose(st, PORT) };
+
 /* ------------------------------------------------ birleştirme ------------------------------------------------ */
 const memo = new WeakMap(), recent = [];
 function build(f) {
@@ -378,6 +342,7 @@ const Q = 1.2;                                             // boss ekranda büy�
 
 /** Başı 0,0 merkezli çizer (çene ≈ +110, tepe ≈ −120). st: {expr, from, k, look, mouth, blink, t} */
 export function drawFace(g, f, st = {}) {
+  if (f.p && f.look !== 'toon') { drawPortrait(g, f, st, KIT); return; }
   const b = build(f), { H, G, key, skin, hair } = b, m = pose(st), S = { t: st.t || 0, mouth: clamp(st.mouth || 0, 0, 1), blink: clamp(st.blink || 0, 0, 1), look: { x: clamp(st.look?.x || 0, -1, 1), y: clamp(st.look?.y || 0, -1, 1) } };
   if (!recent.includes(key)) { recent.push(key); if (recent.length > 4) dropSprites(recent.shift()); }    // düzenleyicide eski denemeler birikmesin
   const layer = (n, draw, [w, h, ox, oy] = BOX[n], q = Q) => sprite(key + n, w, h, ox, oy, draw, q);
@@ -412,6 +377,7 @@ export const DEFAULT_FACE = {
 /* ------------------------------------------------ düzenleyici ------------------------------------------------ */
 const col = (color, label) => ({ v: color, label, color }), chip = (v, label) => ({ v, label });
 export const OPTIONS = [
+  { key: 'look', label: 'Çizim tarzı', type: 'chips', values: [chip('photo', 'Portre'), chip('toon', 'Karikatür')] },       // 'photo': arayüz bunu yalnız fotoğraflı yüzde gösterir
   { key: 'hair', label: 'Saç', type: 'chips', values: [chip('photo', 'Fotoğraftaki'), chip('short', 'Kısa'), chip('side', 'Yana taralı'), chip('slick', 'Geriye taralı'), chip('curly', 'Kıvırcık'), chip('bob', 'Küt'), chip('long', 'Uzun'), chip('bun', 'Topuz'), chip('fringe', 'Tepesi açık'), chip('bald', 'Kel'), chip('scarf', 'Başörtüsü')] },
   { key: 'hairColor', label: 'Saç rengi', type: 'colors', values: [col('#2a1f2d', 'Siyah'), col('#4a2c20', 'Koyu kahve'), col('#7a4a28', 'Kahve'), col('#a8692f', 'Kumral'), col('#e0ae4a', 'Sarı'), col('#b8431f', 'Kızıl'), col('#8f8b99', 'Kır'), col('#dcdae6', 'Beyaz'), col('#c2286b', 'Pembe'), col('#1fa3a0', 'Turkuaz'), col('#3a55b8', 'Mavi')] },
   { key: 'skin', label: 'Ten', type: 'colors', values: [col('#fbd8c0', 'Ten 1'), col('#f5c3a0', 'Ten 2'), col('#ecab82', 'Ten 3'), col('#d99468', 'Ten 4'), col('#bd784c', 'Ten 5'), col('#965a38', 'Ten 6'), col('#6f4029', 'Ten 7'), col('#4d2c20', 'Ten 8')] },
@@ -429,7 +395,7 @@ const nearCol = (key, c) => { const d = h => rgb(h).reduce((s, x, i) => s + (x -
 /** Seçili değer; fotoğraftan ölçülen ara değerlerde en yakın seçenek döner. */
 export function getOption(f, key) {
   switch (key) {
-    case 'hair': return f.hair.style; case 'hairColor': return nearCol(key, f.hair.color); case 'skin': return nearCol(key, f.skin);
+    case 'look': return f.p && f.look !== 'toon' ? 'photo' : 'toon'; case 'hair': return f.hair.style; case 'hairColor': return nearCol(key, f.hair.color); case 'skin': return nearCol(key, f.skin);
     case 'glasses': return f.glasses.type; case 'glassesColor': return nearCol(key, f.glasses.color); case 'beard': return f.beard.type;
     case 'brow': return near(key, f.brow.th); case 'width': return near(key, f.w); case 'ring': return f.ring || 'none';
   }
@@ -438,10 +404,11 @@ export function getOption(f, key) {
 export function setOption(f, key, v) {
   const n = structuredClone(f);
   switch (key) {
-    case 'hair': if (v !== 'photo' || n.hair.photo) n.hair.style = v; n.ear.show = v === 'photo' ? +(n.hair.photo.side.some(s => s.length < 2)) : +!['bob', 'long', 'scarf'].includes(v); break;
+    case 'look': n.look = v === 'photo' && n.p ? 'port' : 'toon'; break;
+    case 'hair': n.hair.style = v !== 'photo' || n.hair.photo ? v : n.hair.own || n.hair.style; n.ear.show = v === 'photo' ? +(!n.hair.photo || n.hair.photo.side.some(s => s.length < 2)) : +!['bob', 'long', 'scarf'].includes(v); break;
     case 'hairColor': n.hair.color = v; if (n.hair.style !== 'scarf' && values(key).indexOf(v) < 7) { n.brow.color = mix(v, PAL.ink, lum(v) > .5 ? .42 : .25); if (n.beard.type !== 'none') n.beard.color = mix(v, PAL.ink, .12); } break;
     case 'skin': n.skin = v; n.blush = lum(v) < .4 ? .5 : .85; if (!n.mouth.paint) n.mouth.color = mix(mix(v, '#c0364e', .42), '#5c1145', .1); break;
-    case 'glasses': n.glasses.type = v; delete n.glasses.tint; break; case 'glassesColor': n.glasses.color = v; break;
+    case 'glasses': n.glasses.type = v; if (v !== n.glasses.own) delete n.glasses.tint; break; case 'glassesColor': n.glasses.color = v; break;
     case 'beard': n.beard.type = v; break; case 'brow': n.brow.th = v; break; case 'width': n.w = v; break; case 'ring': n.ring = v === 'none' ? null : v; break;
   }
   return n;

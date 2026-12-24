@@ -1,5 +1,6 @@
 // Sokak engelleri, toplananlar, uyarı rozeti ve uçan dolmuş.
-import { PAL, sprite, put, rr, oval, poly, blob, cel, limb, glow, label, clamp, hash } from './gfx.js';
+import { DRINKS } from './drinks.js';
+import { PAL, sprite, put, rr, oval, poly, blob, cel, limb, glow, label, clamp, hash, zoomed } from './gfx.js';
 
 const TAU = Math.PI * 2, INK = PAL.ink;
 // ortak tehlike dili: sıcak kırmızı/macenta + beyaz-sarı şerit + kalın kontur
@@ -16,10 +17,17 @@ function stripes(g, path, a = YL, b = DR, step = 16, lw = 4) {
   g.restore(); S(g, path, INK, lw);
 }
 const aura = (g, x, y, r, t, c = '#ff2e6a') => glow(g, x, y, r, c, .38 + Math.sin(t * 7) * .14);
-const spark = (g, x, y, s, c = WY) => {
+const spark = (g, x, y, s, c = WY, edge = c === '#ffffff' ? '#ff9a00' : MG) => {
   const p = poly([[x - s, y], [x - s * .25, y - s * .25], [x, y - s], [x + s * .25, y - s * .25], [x + s, y], [x + s * .25, y + s * .25], [x, y + s], [x - s * .25, y + s * .25]]);
-  F(g, p, c); S(g, p, MG, 1.4);
+  F(g, p, c); S(g, p, edge, 1.4);
 };
+/** Yüzey dokusu: çizikler, perçinler ve güneş tarafında sıcak kenar ışığı */
+function wear(g, x, y, w, h, seed) {
+  for (let i = 0; i < w * h / 190; i++) { const a = x + 3 + hash(seed + i) * (w - 9), b = y + 3 + hash(seed + i * 2.3) * (h - 7); S(g, line([[a, b], [a + 2 + hash(i) * 4, b - 1 - hash(i + 4) * 2]]), i % 2 ? 'rgba(255,240,210,.7)' : 'rgba(90,10,80,.35)', 1); }
+}
+const rivet = (g, x, y) => { F(g, oval(x, y, 2.6), INK); F(g, oval(x - .7, y - .7, 1), '#ffe8c0'); };
+const rimLight = (g, pts, w = 1.6) => S(g, line(pts), 'rgba(255,214,150,.95)', w);
+const ground = (g, x, y, rx) => { F(g, oval(x, y, rx, 5), 'rgba(70,20,110,.24)'); F(g, oval(x, y, rx * .7, 3), 'rgba(70,20,110,.22)'); };
 /** Zikzak elektrik; her karede yeri değişir */
 function bolt(g, x0, y0, x1, y1, jit, seed, w = 3) {
   const n = 7, pts = [[x0, y0]], nx = -(y1 - y0), ny = x1 - x0, len = Math.hypot(nx, ny) || 1;
@@ -33,7 +41,10 @@ function bolt(g, x0, y0, x1, y1, jit, seed, w = 3) {
 const barrierS = () => sprite('h-barrier', 120, 170, 10, 14, g => {
   [[18, 40], [82, 40]].forEach(([x, y]) => { red(g, rr(x - 6, y, 12, 104, 4), { d: 4 }); });
   [[4, 140], [68, 140]].forEach(([x, y]) => cel(g, rr(x, y - 2, 28, 12, 5), { fill: '#4b2c78', light: '#7c55ac', lw: 4 }));
-  [[2, 54, 34], [4, 100, 32]].forEach(([x, y, h]) => { stripes(g, rr(x, y, 96, h, 7), WY, DR, 15); R(g, x + 5, y + 4, 84, 3.5, 'rgba(255,255,255,.85)', 2); [x + 8, x + 88].forEach(a => F(g, oval(a, y + h / 2, 3.2), INK)); });
+  [[2, 54, 34], [4, 100, 32]].forEach(([x, y, h]) => { stripes(g, rr(x, y, 96, h, 7), WY, DR, 15); R(g, x + 5, y + 4, 84, 3.5, 'rgba(255,255,255,.85)', 2); [x + 8, x + 88].forEach(a => { rivet(g, a, y + h / 2); }); wear(g, x, y, 96, h, y); rimLight(g, [[x + 2.6, y + h - 8], [x + 2.6, y + 7]]); R(g, x + 5, y + h - 5, 86, 2.4, 'rgba(120,0,90,.3)'); });
+  // etiket ve sıçrayan çamur
+  g.save(); g.translate(52, 117); g.rotate(-.08); cel(g, rr(-23, -8, 46, 15, 3), { fill: YL, lw: 2 }); label(g, 'DİKKAT', 0, 0, 9.5, INK, 'center', INK, 0); g.restore();
+  [[16, 128], [22, 124], [86, 126], [80, 130], [14, 84]].forEach(([x, y], i) => F(g, oval(x, y, 2.6 - i * .3), '#7a3c70'));
   // koni
   const cone = blob([[30, 46], [44, 10], [50, 5], [56, 10], [70, 46]], .35);
   cel(g, cone, { fill: '#ff5a1f', shade: '#d22a3c', light: '#ffa066', lw: 4 });
@@ -43,19 +54,25 @@ const barrierS = () => sprite('h-barrier', 120, 170, 10, 14, g => {
   cel(g, rr(70, 36, 22, 18, 4), { fill: '#4b2c78', light: '#7c55ac', lw: 3.5 });
 });
 function barrier(g, o, t) {
-  const on = Math.sin(t * 9 + (o.seed || 0) * 7) > 0;
+  const ph = (t * 1.5 + (o.seed || 0)) % 1, on = ph < .12 || (ph > .2 && ph < .32); // çift çakan lamba
+  ground(g, o.x + 50, o.y + 150, 58);
   aura(g, o.x + 50, o.y + 90, 90, t);
   put(g, barrierS(), o.x, o.y);
-  if (on) glow(g, o.x + 81, o.y + 26, 34, '#ffe14a', .95);
+  if (on) {
+    glow(g, o.x + 81, o.y + 26, 58, '#ffe14a', .95); glow(g, o.x + 50, o.y + 148, 70, '#ffc83a', .3);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .3; S(g, line([[o.x + 81 + Math.cos(a) * 17, o.y + 27 + Math.sin(a) * 17], [o.x + 81 + Math.cos(a) * 28, o.y + 27 + Math.sin(a) * 28]]), '#fff6b0', 3); }
+  }
   cel(g, oval(o.x + 81, o.y + 27, 11, 12), { fill: on ? '#fff27a' : '#ff9a1f', shade: on ? YL : '#d9581f', lw: 3.5, d: 4 });
   F(g, oval(o.x + 77, o.y + 22, 3.5, 3), '#fff');
 }
 
 /* ---------- İskele ve boya kovası ---------- */
 const scaffoldS = () => sprite('h-scaffold', 130, 250, 15, 14, g => {
-  [[10, 36], [84, 36]].forEach(([x, y]) => { red(g, rr(x - 2, y, 12, 196, 5), { d: 4 }); for (let k = 62; k < 220; k += 48) cel(g, rr(x - 5, k, 18, 9, 3), { fill: YL, shade: '#e8961a', lw: 3 }); });
+  [[10, 36], [84, 36]].forEach(([x, y]) => { red(g, rr(x - 2, y, 12, 196, 5), { d: 4 }); for (let k = 62; k < 220; k += 48) { cel(g, rr(x - 5, k, 18, 9, 3), { fill: YL, shade: '#e8961a', lw: 3 }); rivet(g, x + 4, k + 4.5); } rimLight(g, [[x + .5, y + 8], [x + .5, y + 188]]); wear(g, x - 2, y + 4, 12, 188, x); });
   for (let y = 84; y < 210; y += 74) { [[[18, y], [86, y + 62]], [[86, y], [18, y + 62]]].forEach(p => limb(g, p, 5, MG, INK, 3)); }
-  [72, 146].forEach(y => { stripes(g, rr(0, y, 100, 17, 4), YL, DR, 11); R(g, 4, y + 3, 92, 2.6, '#fff', 1); });
+  [72, 146].forEach(y => { stripes(g, rr(0, y, 100, 17, 4), YL, DR, 11); R(g, 4, y + 3, 92, 2.6, '#fff', 1); [7, 93].forEach(x => rivet(g, x, y + 9)); wear(g, 0, y, 100, 17, y); R(g, 2, y + 19, 96, 4, 'rgba(70,0,100,.25)'); });
+  // ikaz levhası
+  cel(g, poly([[49, 92], [66, 122], [32, 122]]), { fill: YL, shade: '#f09a1a', lw: 3.5, d: 4 }); label(g, '!', 49, 112, 19, INK, 'center', INK, 0);
   stripes(g, rr(1, 212, 98, 13, 4), YL, DR, 11);
   [[10, 223], [84, 223]].forEach(([x, y]) => cel(g, rr(x - 7, y - 3, 24, 10, 4), { fill: '#4b2c78', light: '#7c55ac', lw: 3.5 }));
   stripes(g, rr(0, 34, 100, 14, 4), YL, DR, 11);
@@ -68,11 +85,13 @@ const scaffoldS = () => sprite('h-scaffold', 130, 250, 15, 14, g => {
   cel(g, blob([[70, 17], [86, 19], [94, 34], [93, 66], [87, 70], [84, 52], [78, 48], [76, 58], [70, 56], [72, 36]], .7), { fill: MG, shade: MGD, light: MGL, lw: 3.5, d: 4 });
 });
 function scaffold(g, o, t) {
+  ground(g, o.x + 50, o.y + 230, 60);
   aura(g, o.x + 50, o.y + 130, 115, t);
   put(g, scaffoldS(), o.x, o.y);
   for (let i = 0; i < 2; i++) { // damlayan boya
     const k = (t * 1.1 + i * .5 + (o.seed || 0)) % 1;
     cel(g, oval(o.x + 89 - i * 13, o.y + 70 - i * 14 + k * k * (150 - i * 20), 4.5, 5 + k * 4), { fill: MG, lw: 2.5 });
+    if (k > .86) for (const d of [-1, 1]) F(g, oval(o.x + 89 - i * 13 + d * (k - .86) * 90, o.y + 226 - (k - .86) * 40, 2.6), MG);
   }
 }
 
@@ -93,7 +112,7 @@ const kioskS = () => sprite('h-kiosk', 160, 160, 15, 15, g => {
   cel(g, rr(-48, -26, 96, 34, 6), { fill: '#bdf0ff', shade: '#83bfe8', light: '#fff', lw: 4 });
   [[-28, -6], [-5, -13], [19, -5], [34, -15]].forEach(([x, y], i) => simitRing(g, x, y, 10, i));
   F(g, poly([[-42, -22], [-26, -22], [-42, -2]]), 'rgba(255,255,255,.7)');
-  red(g, rr(-55, 6, 110, 38, 9), { d: 8 });
+  red(g, rr(-55, 6, 110, 38, 9), { d: 8 }); wear(g, -55, 6, 110, 38, 5); [-49, 49].forEach(x => { rivet(g, x, 12); rivet(g, x, 38); }); rimLight(g, [[-51, 34], [-51, 13], [-44, 9], [40, 9]]);
   R(g, -48, 11, 82, 20, WY, 6); label(g, 'SİMİT', -8, 22, 19, DR, 'center', INK, 3);
   limb(g, [[52, 14], [72, 2], [76, -12]], 7, YL, INK, 3.5);
   g.restore();
@@ -107,10 +126,16 @@ function wheel(g, x, y, r, a) {
   F(g, oval(x, y, 3.5), DR);
 }
 function kiosk(g, o, t) {
+  ground(g, o.x + 66, o.y + 129, 70);
   aura(g, o.x + 65, o.y + 75, 95, t);
   put(g, kioskS(), o.x, o.y);
   wheel(g, o.x + 38, o.y + 114, 15, t * 2); wheel(g, o.x + 106, o.y + 88, 15, t * 6);
   for (let i = 0; i < 2; i++) { const k = (t * .9 + i * .5) % 1; simitRing(g, o.x + 98 + i * 14 + k * 8, o.y + 26 - Math.sin(k * Math.PI) * 16 + i * 20, 8, t * 5 + i * 2); }
+  // yerde sekerek yuvarlanan simitler
+  for (let i = 0; i < 3; i++) {
+    const k = (t * .55 + i / 3 + (o.seed || 0)) % 1, x = o.x + 10 - k * 46 - i * 3, y = o.y + 121 - Math.abs(Math.sin(k * 9)) * 14 * (1 - k);
+    g.globalAlpha = clamp((1 - k) * 3, 0, 1); simitRing(g, x, y, 8, -k * 16); g.globalAlpha = 1;
+  }
 }
 
 /* ---------- Çamaşır ipi ---------- */
@@ -127,16 +152,21 @@ const laundryS = () => sprite('h-laundry', 180, 215, 15, 15, g => {
   cel(g, pant, { fill: MG, shade: MGD, light: MGL, lw: 4.5, d: 9 });
   R(g, 101, 46, 42, 9, WY, 3); [110, 134].forEach(y => { R(g, 102, y, 13, 5, YL); R(g, 131, y - 3, 14, 5, YL); });
   F(g, oval(112, 70, 6), WY); F(g, oval(132, 78, 4), WY);
+  // dikiş, kırışık, yama
+  g.setLineDash([4, 4]); S(g, line([[20, 162], [40, 172], [62, 161], [86, 170], [99, 161]]), 'rgba(255,246,200,.85)', 1.4); g.setLineDash([]);
+  [[[26, 44], [34, 62], [30, 90]], [[70, 48], [66, 70]], [[84, 92], [90, 120]]].forEach(p => S(g, line(p), 'rgba(120,0,90,.45)', 1.8));
+  g.save(); g.translate(40, 112); g.rotate(-.12); cel(g, rr(-11, -10, 22, 20, 4), { fill: YL, lw: 2 }); g.setLineDash([3, 3]); S(g, rr(-8, -7, 16, 14, 2), INK, 1); g.setLineDash([]); g.restore();
+  rimLight(g, [[17, 162], [20, 104], [16, 40]]);
   // ip ve mandallar
   S(g, line([[0, 4], [3, 30], [75, 40], [147, 30], [150, 4]]), INK, 7); S(g, line([[0, 4], [3, 30], [75, 40], [147, 30], [150, 4]]), WY, 2.8);
   [[20, 31], [88, 35], [104, 34], [138, 29]].forEach(([x, y]) => { cel(g, rr(x - 5, y - 8, 10, 24, 3), { fill: YL, shade: '#e8961a', lw: 3, d: 3 }); R(g, x - 4, y + 2, 8, 3, INK); });
 });
 function laundry(g, o, t) {
-  const sw = Math.sin(t * 2.3 + (o.seed || 0) * 9) * .025;
+  const sw = Math.sin(t * 2.6 + (o.seed || 0) * 9) * .032;
   aura(g, o.x + 75, o.y + 105, 115, t);
   // ip yukarıdan gelir
   if (o.y > 4) [o.x, o.x + 150].forEach(x => { S(g, line([[x, o.y + 6], [x, 0]]), INK, 6); S(g, line([[x, o.y + 6], [x, 0]]), WY, 2.4); });
-  put(g, laundryS(), o.x, o.y, 0, 1, 1 + sw * .5);
+  g.save(); g.translate(o.x + 75, o.y + 34); g.transform(1, 0, sw * 2.2, 1 + sw * .4, 0, 0); put(g, laundryS(), -75, -34); g.restore();
   for (let i = 0; i < 4; i++) {
     const k = (t * 1.3 + i * .27) % 1, x = o.x + [24, 62, 108, 138][i];
     F(g, oval(x, o.y + 170 - (i > 1 ? 24 : 0) + k * 34, 3, 5), `rgba(150,235,255,${(1 - k).toFixed(2)})`);
@@ -152,7 +182,8 @@ const signS = () => sprite('h-sign', 150, 270, 15, 20, g => {
   cel(g, poly([[-31, -82], [31, -82], [31, 58], [18, 52], [8, 70], [-8, 56], [-31, 68]]), { fill: '#4a0f62', shade: '#2b1240', lw: 3.5 });
   ['B', 'Ü', 'F', 'E'].forEach((c, i) => label(g, c, i === 2 ? 3 : 0, -62 + i * 34, 33, i === 2 ? '#8a5a9c' : '#ff9ad0', 'center', i === 2 ? INK : '#ff2e9a', 6));
   S(g, line([[-30, -20], [-6, -6], [-14, 6], [10, 22]]), '#fff', 2);
-  red(g, rr(-48, -102, 96, 16, 6), {});
+  red(g, rr(-48, -102, 96, 16, 6), {}); [-40, -20, 0, 20, 40].forEach(x => rivet(g, x, -94)); rimLight(g, [[-39, 78], [-39, -86]]);
+  [-36, 36].forEach(x => [-70, -30, 10, 46].forEach(y => { F(g, oval(x, y, 3.4), '#fff6c8'); F(g, oval(x, y, 1.6), '#ff8a2a'); }));
   g.restore();
   limb(g, [[92, 206], [110, 222], [98, 240]], 4, DR, INK, 3); limb(g, [[80, 210], [82, 232], [68, 244]], 4, YL, INK, 3);
 });
@@ -165,6 +196,10 @@ function sign(g, o, t) {
   const f = Math.floor(t * 14);
   for (let i = 0; i < 2; i++) {
     const x = o.x + (i ? 68 : 98), y = o.y + (i ? 222 : 216);
+    for (let j = 0; j < 9; j++) { // yağan kıvılcımlar
+      const k = (t * 1.5 + hash(j * 3 + i) ) % 1, vx = (hash(j + i * 7) - .5) * 110, px = x + vx * k, py = y - 30 * k + 190 * k * k;
+      S(g, line([[px, py], [px - vx * .06, py - (-30 + 380 * k) * .03]]), j % 3 ? `rgba(255,236,120,${(1 - k).toFixed(2)})` : `rgba(255,255,255,${(1 - k).toFixed(2)})`, 2.6 * (1 - k) + .8);
+    }
     if (hash(f + i * 5) > .35) { spark(g, x + hash(f + i) * 14 - 7, y + hash(f + i + 2) * 14 - 4, 8 + hash(f + i + 3) * 7); bolt(g, x, y - 8, x + hash(f + i + 9) * 40 - 20, y + 10, 6, f + i, 1.6); }
   }
 }
@@ -189,8 +224,15 @@ const insulator = () => sprite('h-insul', 60, 60, 30, 30, g => {
 });
 function wires(g, o, t) {
   const [a, b, c, d] = wireEnds(o), x0 = o.x + a, y0 = o.y + b, x1 = o.x + c, y1 = o.y + d, f = Math.floor(t * 18) + (o.seed || 0) * 99;
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, near = clamp(1 - (470 - my) / 520, .15, 1), pulse = .7 + hash(f + 3) * .3;
+  g.save(); g.translate(mx, 473); g.scale(1, .16); glow(g, 0, 0, 70 + Math.abs(x1 - x0) * .5, '#ff58d8', near * pulse); glow(g, 0, 0, 40 + Math.abs(x1 - x0) * .3, '#fff0a0', near * pulse); g.restore();
   for (let i = 0; i <= 3; i++) glow(g, x0 + (x1 - x0) * i / 3, y0 + (y1 - y0) * i / 3, 46, '#ff2ec0', .5 + hash(f + i) * .25);
   bolt(g, x0, y0, x1, y1, 13, f, 5); bolt(g, x0, y0, x1, y1, 22, f + 50, 1.8);
+  for (let i = 0; i < 4; i++) { // dallanan yaylar
+    const s = f + i * 17, k = .12 + hash(s) * .76, bx = x0 + (x1 - x0) * k, by = y0 + (y1 - y0) * k, a = Math.atan2(y1 - y0, x1 - x0) + (hash(s + 1) > .5 ? 1 : -1) * (.7 + hash(s + 2)), l = 16 + hash(s + 4) * 26;
+    const ex = bx + Math.cos(a) * l, ey = by + Math.sin(a) * l;
+    bolt(g, bx, by, ex, ey, 7, s, 1.4); bolt(g, (bx + ex) / 2, (by + ey) / 2, ex + Math.cos(a + 1) * l * .5, ey + Math.sin(a + 1) * l * .5, 4, s + 9, .9);
+  }
   [[x0, y0], [x1, y1]].forEach(([x, y], i) => {
     put(g, insulator(), x, y, t * (i ? -3 : 3));
     spark(g, x + hash(f + i * 9) * 36 - 18, y + hash(f + i * 9 + 1) * 36 - 18, 6 + hash(f + i) * 6);
@@ -221,11 +263,16 @@ const courierS = () => sprite('h-courier', 150, 110, 18, 20, g => {
 });
 function courier(g, o, t) {
   const bob = Math.sin(t * 14 + (o.seed || 0) * 9) * 2.5, x = o.x, y = o.y + bob, f = Math.sin(t * 40);
+  for (let i = 7; i >= 0; i--) { // duman izi
+    const k = (t * 2.2 + i / 8) % 1, px = x + 138 + k * 130, py = o.y + 49 + Math.sin(i * 2.6 + t * 3) * 8 * k - k * 14, r = 6 + k * 15;
+    g.globalAlpha = .75 * (1 - k); F(g, oval(px, py, r), '#b59cd0'); F(g, oval(px - r * .2, py - r * .25, r * .65), '#f4e6f2'); g.globalAlpha = 1;
+  }
   aura(g, x + 55, y + 35, 80, t);
   glow(g, x + 122, y + 49, 34, '#ffb000', .8);
   cel(g, blob([[113, 38], [134 + f * 7, 42], [156 + f * 12, 49], [134 - f * 6, 56], [113, 60]].map(p => [p[0] + x, p[1] + y]), .6), { fill: '#ff6a1f', lw: 3.5 });
   F(g, blob([[x + 114, y + 43], [x + 138 - f * 8, y + 49], [x + 114, y + 55]], .7), '#ffe84a');
   put(g, courierS(), x, y);
+  F(g, oval(x + 118, y + 49, 6 + f * 2, 9 + f * 2), '#fff6c0');
   wheel(g, x + 18, y + 64, 11, -t * 20); wheel(g, x + 82, y + 64, 11, -t * 20);
   for (let i = 0; i < 3; i++) { const k = (t * 3 + i / 3) % 1; R(g, x + 120 + k * 60, y + 16 + i * 26, 26 * (1 - k), 3, 'rgba(255,255,255,.75)', 2); }
 }
@@ -270,7 +317,7 @@ const crateS = () => sprite('h-crate', 140, 130, 70, 30, g => {
   S(g, poly([[0, -2], [-36, 30], [36, 30]]), INK, 7); S(g, poly([[0, -2], [-36, 30], [36, 30]]), '#c9b4ee', 3);
   cel(g, rr(-11, -24, 22, 22, 6), { fill: YL, shade: '#e8961a', light: WY, lw: 3.5, d: 5 });
   S(g, line([[0, -4], [0, 5], [7, 9], [10, 2]]), INK, 6);
-  red(g, rr(-45, 28, 90, 66, 8), { d: 10 });
+  red(g, rr(-45, 28, 90, 66, 8), { d: 10 }); [50, 64].forEach(y => { R(g, -42, y, 84, 1.8, 'rgba(90,0,70,.5)'); R(g, -42, y + 2, 84, 1.2, 'rgba(255,190,170,.6)'); }); wear(g, -45, 40, 90, 40, 11); [-38, 38].forEach(x => { rivet(g, x, 48); rivet(g, x, 76); });
   stripes(g, rr(-45, 28, 90, 13, 5), YL, INK, 8, 3.5); stripes(g, rr(-45, 81, 90, 13, 5), YL, INK, 8, 3.5);
   S(g, line([[-38, 45], [38, 78]]), INK, 10); S(g, line([[-38, 45], [38, 78]]), '#ff8a2a', 5);
   cel(g, poly([[0, 46], [19, 76], [-19, 76]]), { fill: YL, shade: '#f09a1a', lw: 3.5, d: 4 }); label(g, '!', 0, 67, 21, INK, 'center', INK, 0);
@@ -324,7 +371,7 @@ export function drawWarn(g, x, y, k, t, kind = 'courier') {
   k = clamp(k, 0, 1);
   const rate = 7 + k * 20, p = Math.abs(Math.sin(t * rate)), s = 1 + p * (.1 + k * .14);
   glow(g, x, y, 56 + p * 16, '#ff1f4f', .55 + k * .35);
-  put(g, warnS(kind), x, y, Math.sin(t * rate * 2) * .06 * k, s);
+  zoomed(1.25, () => put(g, warnS(kind), x, y, Math.sin(t * rate * 2) * .06 * k, s));
   cel(g, oval(x + 21 * s, y - 21 * s, 10 * s), { fill: p > .5 ? '#fff27a' : '#fff', lw: 3, d: 3 });
   label(g, '!', x + 21 * s, y - 21 * s, 17 * s, DR, 'center', INK, 0);
 }
@@ -335,21 +382,28 @@ function halo(g, x, y, t, c, r = 34) {
   const k = (t * 1.3 + x * .013) % 1;
   if (k < .5) { const s = Math.sin(k * TAU) * 5.5; F(g, poly([[x + 17, y - 17 - s], [x + 18.5, y - 18.5], [x + 17 + s, y - 17], [x + 18.5, y - 15.5], [x + 17, y - 17 + s], [x + 15.5, y - 15.5], [x + 17 - s, y - 17], [x + 15.5, y - 18.5]]), '#fff'); }
 }
+const COIN_N = 12;
 const coinS = f => sprite('coin' + f, 44, 44, 22, 22, g => {
-  const a = f / 10 * Math.PI, sx = Math.max(.16, Math.abs(Math.cos(a))), edge = Math.sin(a) * 4 * (a < Math.PI / 2 ? 1 : -1);
-  cel(g, oval(edge * .6, 0, 16.5 * sx, 16.5), { fill: '#e07a00', lw: 3.5 });
-  cel(g, oval(-edge * .4, 0, 16.5 * sx, 16.5), { fill: '#ffc417', shade: '#f08c00', light: '#fff3a0', lw: 3, d: 4 });
-  g.save(); g.translate(-edge * .4, 0); g.scale(sx, 1);
-  S(g, oval(0, 0, 11.5), '#ffe56a', 2);
-  const emblem = f < 5 || f > 7 // ince belli bardak ve vapur
+  const a = f / COIN_N * Math.PI, sx = Math.max(.2, Math.abs(Math.cos(a))), edge = Math.sin(a) * 4.5 * (a < Math.PI / 2 ? 1 : -1);
+  cel(g, oval(edge * .6, 0, 17 * sx, 17), { fill: '#d86a00', lw: 4 });
+  g.translate(-edge * .4, 0); g.scale(sx, 1);
+  const face = oval(0, 0, 17, 17);
+  cel(g, face, { fill: '#ffe24a', shade: '#ff9a00', light: '#fffbd0', lw: 0, d: 4 });
+  cel(g, oval(0, 0, 12.4), { fill: '#ffbc00', line: '#c86a00', lw: 1.6 });
+  S(g, oval(0, 0, 14.6), '#fff6a8', 1.2);
+  const emblem = f < COIN_N / 2 // ince belli bardak ve vapur
     ? blob([[-6, -9], [6, -9], [3, -2], [6, 4], [3, 8], [-3, 8], [-6, 4], [-3, -2]], .55)
     : poly([[-9, 1], [-4, 1], [-4, -3], [0, -3], [0, -8], [3, -8], [3, -3], [6, -3], [6, 1], [9, 1], [6, 7], [-6, 7]]);
-  F(g, emblem, '#b85a00'); g.translate(-.8, -1); F(g, emblem, '#fff6c0');
-  g.restore();
+  g.translate(.8, 1); F(g, emblem, '#b85a00'); g.translate(-.8, -1); F(g, emblem, '#fffbe0');
+  // yüzeyi boydan boya geçen parıltı
+  g.save(); g.clip(face); g.translate(-30 + (f % 6) * 12, 0); g.rotate(.5);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-3.5, -30, 7, 60); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(6, -30, 2.5, 60); g.restore();
+  S(g, face, INK, 3);
 });
 const item = (key, draw) => sprite('pk-' + key, 60, 60, 30, 30, draw);
 const C = (g, p, fill, shade, light, lw = 3.2) => cel(g, p, { fill, shade, light, lw, d: 5 });
 const ART = {
+  ...DRINKS,
   tea: g => {
     C(g, oval(0, 17, 19, 6), '#ff5a5a', '#c81d45', '#ff9a8a');
     const glass = blob([[-12, -17], [12, -17], [7, -4], [13, 7], [8, 16], [-8, 16], [-13, 7], [-7, -4]], .5);
@@ -396,9 +450,10 @@ const ART = {
 const wingS = () => sprite('pk-wing', 40, 34, 34, 22, g => {
   C(g, blob([[0, 2], [-10, -14], [-30, -18], [-24, -9], [-31, -6], [-21, -1], [-25, 4], [-8, 7]], .4), '#fffaf2', '#cdbbe8', null, 2.8);
 });
-const HALO = { tea: '#ffb04a', coffee: '#4af0dc', stapler: '#4af0dc', folder: '#5ac8ff', magnet: '#b06aff', turbo: '#ffe14a', simit: '#ffc23a' };
+const HALO = { latte: '#ffcf8a', americano: '#ff9a4a', matcha: '#b6ff6a', tea: '#ffb04a', coffee: '#4af0dc', stapler: '#4af0dc', folder: '#5ac8ff', magnet: '#b06aff', turbo: '#ffe14a', simit: '#ffc23a' };
 export const PICKUPS = {
-  coin: { w: 34, h: 34, r: 17, draw(g, x, y, t) { glow(g, x, y, 27, '#ffd94a', .65); put(g, coinS(Math.floor((t * 14 + x * .03) % 10 + 10) % 10), x, y); } }
+  coin: { w: 34, h: 34, r: 17, draw(g, x, y, t) { glow(g, x, y, 27, '#ffd94a', .65); const f = Math.floor((t * 15 + x * .012) % COIN_N + COIN_N) % COIN_N; put(g, coinS(f), x, y);
+    if (f === 1 || f === 2) spark(g, x + 11, y - 11, f === 1 ? 7 : 5, '#ffffff'); } }
 };
 for (const key of Object.keys(ART)) PICKUPS[key] = {
   w: 46, h: 46, r: 24,
@@ -482,8 +537,8 @@ export function drawVehicle(g, v) {
 
 export function bakeProps() {
   barrierS(); scaffoldS(); kioskS(); laundryS(); signS(); insulator(); courierS(); crateS(); dolmusS(); wingS();
-  warnS('courier'); warnS('gull');
+  zoomed(1.25, () => { warnS('courier'); warnS('gull'); });
   for (let i = 0; i < 8; i++) gullS(i);
-  for (let i = 0; i < 10; i++) coinS(i);
+  for (let i = 0; i < COIN_N; i++) coinS(i);
   for (const k of Object.keys(ART)) item(k, ART[k]);
 }

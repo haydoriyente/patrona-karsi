@@ -11,6 +11,8 @@ export const PAL = {
 let RES = 2;                     // bir mantıksal birim başına gerçek piksel
 export const setRes = r => { RES = Math.max(1, Math.min(3, r)); };
 export const getRes = () => RES;
+/** Büyütülerek çizilecek şeyler için: içerideki sprite'lar o kadar keskin hazırlanır */
+export function zoomed(k, fn) { const r = RES; RES = Math.min(6, r * k); try { fn(); } finally { RES = r; } }
 
 /** Hareketsiz ayrıntılı çizimi bir kez belleğe alır. draw(g) içinde 0,0 = (ox,oy) noktasıdır. */
 const cache = new Map();

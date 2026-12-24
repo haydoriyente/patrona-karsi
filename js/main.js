@@ -6,7 +6,7 @@ import { audio } from './audio.js';
 import { save, store } from './save.js';
 
 const $ = id => document.getElementById(id), app = $('app'), cv = $('game'), g = cv.getContext('2d', { alpha: false });
-let sc = 1, res = 2, cap = 2, ui, paused = false, raf = 0, key = '';
+let sc = 1, res = 2, quality = 1, ui, paused = false, raf = 0, key = '';
 const game = createGame({ stat: (...a) => ui.stat(...a), end: r => ui.end(r) });
 
 function resize() {
@@ -14,22 +14,30 @@ function resize() {
   app.classList.toggle('rot', rot); app.style.width = w + 'px'; app.style.height = h + 'px';
   app.style.transform = rot ? `translateX(${iw}px) rotate(90deg)` : 'none';
   sc = Math.min(h / H, w / 800); const W = clamp(w / sc, 800, 1300), cw = Math.min(w, W * sc), ch = H * sc;
-  res = Math.min(cap, sc * (devicePixelRatio || 1));
+  const dpr = devicePixelRatio || 1; res = Math.min(3, sc * dpr) * quality;
   const px = v => { const p = document.createElement('i'); p.style.cssText = `position:absolute;width:var(${v})`; app.append(p); const n = p.getBoundingClientRect(); p.remove(); return rot ? n.height : n.width; };
   const inset = { l: px('--l') / sc, r: px('--r') / sc };
-  cv.style.cssText = `width:${cw}px;height:${ch}px;left:${(w - cw) / 2}px;top:${(h - ch) / 2}px`;
+  const px1 = v => Math.round(v * dpr) / dpr; // tuval tam fiziksel piksele otursun, bulanıklaşmasın
+  cv.style.cssText = `width:${px1(cw)}px;height:${px1(ch)}px;left:${px1((w - cw) / 2)}px;top:${px1((h - ch) / 2)}px`;
   const k = [Math.round(W), res.toFixed(2), inset.l | 0].join(); if (k === key) return; key = k;
-  cv.width = Math.round(W * res); cv.height = Math.round(H * res); dropSprites(); setRes(res); game.resize(W, inset);
+  cv.width = Math.round(px1(cw) * dpr * Math.min(1, 3 / (sc * dpr)) * quality); cv.height = Math.round(px1(ch) * dpr * Math.min(1, 3 / (sc * dpr)) * quality); dropSprites(); setRes(res); game.resize(W, inset);
 }
-let last = 0, slowN = 0, frames = 0;
+let last = 0, frames = 0; const gaps = [];
+/* Kare aralığı düzenli ~33 ms ise bu Düşük Güç Modu'dur, telefon yavaş değildir: kalite düşürülmez.
+   Yalnızca düzensiz ve uzun karelerde, en fazla iki küçük adım inilir. */
+function watch(gap) {
+  if (paused || gap > .25) return; gaps.push(gap); if (gaps.length < 180) return;
+  const q = gaps.sort((a, b) => a - b), med = q[90], spread = q[150] - q[30]; gaps.length = 0;
+  if (med > .021 && (spread > .009 || med > .04) && quality > .75) { quality -= .12; key = ''; resize(); }
+}
 function loop(t) {
   raf = requestAnimationFrame(loop); const real = (t - last) / 1000 || 0; last = t; const dt = Math.min(.05, real);
   if (!paused) game.update(dt);
   g.setTransform(cv.width / game.W, 0, 0, cv.height / H, 0, 0); g.lineJoin = g.lineCap = 'round';
-  if (!paused || frames % 30 === 0) game.draw(g);
+  /* fotoğraf işlenirken arka planı seyrek çiz: çözümleme iki kat hızlanır */
+  if (!paused && !ui.busy || frames % 30 === 0) game.draw(g);
   ui.frame(t / 1000, dt);
-  /* telefon yetişemiyorsa çözünürlüğü düşür */
-  frames++; if (real > .024 && real < .2) slowN++; if (frames % 150 === 0) { if (slowN > 70 && cap > 1.1) { cap = Math.max(1.1, Math.min(cap, res) - .35); key = ''; resize(); } slowN = 0; }
+  watch(real);
 }
 function setPause(v) { const G = game.G; if (v && (!G || G.over || G.sent)) return; paused = v; $('pause').hidden = !v; $('pauseBtn').hidden = v || !G; game.press(false); v ? audio.pause() : audio.resume(); }
 

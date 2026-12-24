@@ -9,7 +9,7 @@ const F = {
   'Ç': ['.####', '#....', '#....', '.####', '..#..'], Y: ['#...#', '.#.#.', '..#..', '..#..', '..#..'], K: ['#..#.', '#.#..', '##...', '#.#..', '#..#.'],
   O: ['.###.', '#...#', '#...#', '#...#', '.###.'], 'İ': ['.#.', '...', '.#.', '.#.', '.#.'], N: ['#...#', '##..#', '#.#.#', '#..##', '#...#'], P: ['####.', '#...#', '####.', '#....', '#....'], R: ['####.', '#...#', '####.', '#.#..', '#..#.']
 };
-const C = 36;                               // jeton aralığı
+const C = 34;                               // jeton aralığı
 const coin = (x, y) => ({ k: 'coin', x, y });
 const shapes = {
   line: (x, y, n = 8) => Array.from({ length: n }, (_, i) => coin(x + i * C, y)),
@@ -39,15 +39,19 @@ const PATTERNS = [
   { min: .4, w: 2, f: (x, d, H) => ({ h: [{ t: 'crane', x: x + 90, y: 0 }], p: shapes.dip(x, 330, 8, 70), w: 320 }) },
   { min: .5, w: 2, f: (x, d) => ({ h: [wire(x + 50, 110, 170, .7), wire(x + 50, 400, 150, -.7)], p: shapes.line(x + 20, 255, 7), w: 270 }) },
   { min: .6, w: 2, f: (x, d) => ({ h: [wire(x + 40, 130, 190, Math.PI / 2), wire(x + 350, 360, 190, Math.PI / 2)], p: [...shapes.line(x - 20, 330, 5), ...shapes.line(x + 290, 150, 5)], w: 480 }) },
+  { min: .25, w: 2.2, f: (x, d) => { const y = rnd(175, 330); return { h: [{ ...wire(x + 100, y, 175, rnd(0, 3)), spin: (Math.random() < .5 ? 1 : -1) * rnd(1.3, 1.9 + d * .6) }], p: shapes.line(x + 20, y > 250 ? 85 : 420, 6), w: 260 }; } },
   { min: .1, w: 1.6, f: x => { const p = shapes[['wave', 'diamond', 'double'][rnd(3) | 0]](x, rnd(190, 330)); return { h: [], p, w: width(p) }; } },
-  { min: .15, w: .8, f: x => { const p = shapes.text(x, rnd(170, 330), ['ZAM', 'ÇAY', 'İZİN', 'PRİM'][rnd(4) | 0]); return { h: [], p, w: width(p) }; } }
+  { min: 0, w: .9, text: true, f: x => { const up = Math.random() < .5, p = []; for (let b = 0; b < 3; b++) for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) p.push(coin(x + b * 250 + i * C + j * 9, (up ? 330 - b * 95 : 140 + b * 95) + j * C)); return { h: [], p, w: 760 }; } },
+  { min: .15, w: .8, text: true, f: x => { const p = shapes.text(x, rnd(170, 330), ['ZAM', 'ÇAY', 'İZİN', 'PRİM'][rnd(4) | 0]); return { h: [], p, w: width(p) }; } }
 ];
 let last = -1;
-export function nextPattern(x, d, HAZ) {
+export function nextPattern(x, d, HAZ, stretch = 1) {
   const ok = PATTERNS.map((p, i) => [p, i]).filter(([p, i]) => p.min <= d && i !== last);
-  let r = rnd(ok.reduce((s, [p]) => s + p.w, 0));
-  for (const [p, i] of ok) if ((r -= p.w) <= 0) { last = i; return p.f(x, d, HAZ); }
-  return ok[0][0].f(x, d, HAZ);
+  let r = rnd(ok.reduce((s, [p]) => s + p.w, 0)), pick = ok[0];
+  for (const q of ok) if ((r -= q[0].w) <= 0) { pick = q; break; }
+  last = pick[1]; const o = pick[0].f(x, d, HAZ), far = v => x + (v - x) * stretch;
+  o.h.forEach(q => { q.x = far(q.x); }); if (!pick[0].text) o.p.forEach(q => { q.x = far(q.x); }); o.w *= pick[0].text ? 1 : stretch;
+  return o;
 }
 /** Kalıplar arası nefes payı: saniye cinsinden, zorlukla daralır */
 export const restTime = d => clamp(1.45 - d * .65, .8, 1.45) + rnd(.25);

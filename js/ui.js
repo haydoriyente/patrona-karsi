@@ -1,5 +1,5 @@
 // Menü, patron yaratma, dükkân, görev ve sonuç ekranları
-import { PAL, clamp, cel, oval, blob, limb, rnd } from './gfx.js';
+import { PAL, getRes, zoomed, clamp, cel, oval, blob, limb, rnd } from './gfx.js';
 import { drawFace, DEFAULT_FACE, OPTIONS, setOption, getOption } from './boss/face.js';
 import { PICKUPS } from './street.js';
 import { audio } from './audio.js';
@@ -13,7 +13,7 @@ export function createUI(game) {
   const face = () => save.face || DEFAULT_FACE;
   const show = id => { for (const s of ['menu', 'boss', 'shop', 'missions', 'end']) $(s).hidden = s !== id; screen = id; $('pauseBtn').hidden = !!id; };
   const tap = f => () => { audio.unlock(); audio.play('click'); f(); };
-  const icon = (k, s = 92) => { const c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d'); g.scale(s / 60, s / 60); g.translate(30, 30); PICKUPS[k].draw(g, 0, 0, 0); return c; };
+  const icon = (k, s = 150) => { const c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d'); g.scale(s / 60, s / 60); g.translate(30, 30); zoomed(s / 60 / getRes(), () => PICKUPS[k].draw(g, 0, 0, 0)); return c; };
 
   function menu() {
     show('menu'); audio.music('menu'); $('menuLine').textContent = save.best ? `Rekor ${save.best} m   Jeton ${save.coins}` : LINES[rnd(LINES.length) | 0];
@@ -113,7 +113,7 @@ export function createUI(game) {
     const c = screen === 'menu' ? $('menuFace') : screen === 'boss' ? $('bossFace') : null; if (!c) return;
     faceT += dt; if (faceT > 2.6) expr(EX[++exprI % EX.length]);
     const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const s = c.width / 285; g.setTransform(s, 0, 0, s, c.width / 2, c.height * (screen === 'menu' ? .45 : .5) + Math.sin(t * 2) * 5 * s); g.lineJoin = g.lineCap = 'round';
-    drawFace(g, face(), { expr: curE, from: fromE, k: clamp(faceT / .35, 0, 1), look: { x: Math.sin(t * .9) * .7, y: Math.sin(t * .6) * .3 }, mouth: curE === 'shout' ? .5 + .5 * Math.sin(t * 13) : 0, blink: t % 3.4 < .13 ? 1 : 0, t });
+    zoomed(s / getRes(), () => drawFace(g, face(), { expr: curE, from: fromE, k: clamp(faceT / .35, 0, 1), look: { x: Math.sin(t * .9) * .7, y: Math.sin(t * .6) * .3 }, mouth: curE === 'shout' ? .5 + .5 * Math.sin(t * 13) : 0, blink: t % 3.4 < .13 ? 1 : 0, t }));
   }
-  return { menu, end, stat, frame, show };
+  return { menu, end, stat, frame, show, get busy() { return busy; } };
 }

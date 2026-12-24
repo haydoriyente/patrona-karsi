@@ -27,7 +27,10 @@ const M = [
   { s: 'near', tek: 1, n: 8, t: 'Bir koşuda 8 kez kıl payı kurtul', r: 110 },
   { s: 'coffee', n: 6, t: 'Toplam 6 Türk kahvesi topla', r: 80 },
   { s: 'meters', tek: 1, n: 1500, t: 'Bir koşuda 1500 metre git', r: 150 },
-  { s: 'bossWin', n: 3, t: 'Patronu toplam 3 kez yen', r: 250 }
+  { s: 'bossWin', n: 3, t: 'Patronu toplam 3 kez yen', r: 250 },
+  { s: 'foamed', tek: 1, n: 6, t: 'Bir koşuda 6 kişiyi köpüğe bula', r: 70 },
+  { s: 'iced', n: 6, t: 'Toplam 6 buzlu içecek iç', r: 80 },
+  { s: 'sets', tek: 1, n: 4, t: 'Bir koşuda 4 jeton dizisini eksiksiz topla', r: 90 }
 ];
 export const missions = () => S.mi.map(i => ({ ...M[i], i, p: Math.min(M[i].n, S.prog[i] || 0) }));
 export function missionStat(k, runVal, inc) {
