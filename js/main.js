@@ -44,6 +44,8 @@ function setPause(v) { const G = game.G; if (v && (!G || G.over || G.sent)) retu
 const down = e => { if (e.cancelable) e.preventDefault(); audio.unlock(); if (!paused) game.press(true); }, up = () => game.press(false);
 cv.addEventListener('pointerdown', down); addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('blur', up);
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+/* Safari sayfayı lastik gibi esnetmesin; yalnızca kaydırılabilir listeler kayar */
+document.addEventListener('touchmove', e => { const l = e.target.closest && e.target.closest('.list,#options'); if (e.cancelable && !(l && l.scrollHeight > l.clientHeight)) e.preventDefault(); }, { passive: false });
 addEventListener('contextmenu', e => e.preventDefault()); addEventListener('gesturestart', e => e.preventDefault());
 addEventListener('keydown', e => { if (e.code === 'Space' && game.G && !paused && !game.G.sent) { e.preventDefault(); if (!e.repeat) down(e); } if (e.code === 'Escape' && game.G) setPause(!paused); });
 addEventListener('keyup', e => { if (e.code === 'Space') up(); });

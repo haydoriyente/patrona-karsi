@@ -36,7 +36,7 @@ export function createGame(hooks) {
       hero: { x: -70, y: CFG.yMax, vy: 0, pose: 'run', k: 0, hp: 100, max: 100 + u('hp') * 20, ammo: carry ? carry.ammo : 0, shield: u('shield') > 0 || gift === 'shield', inv: 0, thrust: 0, shoot: 0, hurt: 0, alpha: 1, land: 0, lift: 0, joy: 0, speed: 300, look: { x: 1, y: 0 } },
       haz: [], picks: [], shots: [], att: [], foam: [], parts: [], texts: [], timers: [], warns: [], people: [], splats: [], booms: [], streaks: [],
       next: REST, special: loop ? 8 : rnd(17, 21), supply: 5, supplyI: 0, car: null, carAt: rnd(16, 22), carDone: false, turbo: gift === 'turbo' ? CFG.turbo : 0, magnet: 0, shot: 0, calm: 0, mood: 0,
-      help, coins: carry ? carry.coins : 0, cups: carry ? carry.cups : 0, stats: carry ? carry.stats : {}, combo: 0, comboT: 0, shake: 0, flash: 0, slow: 0, stop: 0, punch: 0, kick: 0, personT: 1.2, wave: 0, air: false, jetX: null, sets: {}, setN: 0, held: quick || boss ? 1 : 0, fireT: 0, foamT: 0, stepT: 0, boss: null, bossOnly: boss, over: false
+      help, coins: carry ? carry.coins : 0, cups: carry ? carry.cups : 0, stats: carry ? carry.stats : {}, combo: 0, comboT: 0, shake: 0, flash: 0, slow: 0, stop: 0, punch: 0, personT: 1.2, wave: 0, air: false, jetX: null, sets: {}, setN: 0, held: quick || boss ? 1 : 0, fireT: 0, foamT: 0, stepT: 0, boss: null, bossOnly: boss, over: false
     };
     G.hero.hp = Math.min(G.hero.max, carry ? Math.max(60, carry.hp) : G.hero.max);
     if (boss) { G.hero.ammo = 30; G.runDur = 1.2; }
@@ -225,7 +225,7 @@ export function createGame(hooks) {
     G.coinPop = Math.max(0, (G.coinPop || 0) - dt * 6); G.ammoPop = Math.max(0, (G.ammoPop || 0) - dt * 5);
     G.mood = lerp(G.mood, G.boss && G.st !== 'win' ? 1 : 0, 1 - Math.exp(-dt * 1.6));
     const flying = G.st === 'run' || G.st === 'boss' || G.st === 'card' || G.st === 'shadow';
-    h.land = Math.max(0, h.land - dt * 5); h.lift = Math.max(0, h.lift - dt * 5.5); h.joy = Math.max(0, h.joy - dt * 2.2); h.speed = G.speed; h.dist = G.sc; G.punch = Math.max(0, G.punch - G.punch * dt * 9 - dt * .01); G.banner = (G.banner || 0) - dt; G.kick = lerp(G.kick, 0, 1 - Math.exp(-dt * 10));
+    h.land = Math.max(0, h.land - dt * 5); h.lift = Math.max(0, h.lift - dt * 5.5); h.joy = Math.max(0, h.joy - dt * 2.2); h.speed = G.speed; h.dist = G.sc; G.punch = Math.max(0, G.punch - G.punch * dt * 9 - dt * .01); G.banner = (G.banner || 0) - dt;
     /* hız */
     let want = G.st === 'intro' ? 300 : G.st === 'run' ? CFG.speed0 + (CFG.speed1 - CFG.speed0) * clamp(G.runT / CFG.runTime, 0, 1) + G.loop * CFG.speedLoop : G.st === 'dead' ? 0 : G.st === 'shadow' ? 210 : G.st === 'win' ? 160 : CFG.bossSpeed;
     if (G.turbo > 0) want *= 1.85; G.speed = lerp(G.speed, want, 1 - Math.exp(-dt * (G.st === 'dead' ? 1.5 : 3)));
@@ -251,13 +251,13 @@ export function createGame(hooks) {
       /* basış ve bırakış anında eski hızın çoğu silinir: kontrol parmağa yapışır */
       if (on !== G.was) {
         G.was = on; if (on && h.vy > 0) h.vy *= CFG.biteUp; if (!on && h.vy < 0) h.vy *= CFG.biteDown;
-        if (on) { h.lift = 1; G.kick = -5; if (G.car) h.vy = Math.min(h.vy, -330); audio.play('lift', { vol: h.y >= ground - 1 ? 1 : .5 }); if (h.y >= ground - 1) spark(h.x - 20, FLOOR, 9, ['#fff', '#d8c4ff', PAL.cream], 260); }
+        if (on) { h.lift = 1; if (G.car) h.vy = Math.min(h.vy, -330); audio.play('lift', { vol: h.y >= ground - 1 ? 1 : .5 }); if (h.y >= ground - 1) spark(h.x - 20, FLOOR, 9, ['#fff', '#d8c4ff', PAL.cream], 260); }
       }
       /* dolmuş: dokununca zıplar, basılı tutunca pervaneyle süzülür */
       if (G.car) h.vy = clamp(h.vy + (on ? -520 : 1750) * dt, -430, 620); else h.vy = clamp(h.vy + (on ? -CFG.thrust : CFG.gravity) * dt, CFG.up, CFG.down);
       h.y += h.vy * dt; const wasAir = G.air; G.air = h.y < ground - .01 && (h.vy < 0 || h.y < ground - 1);
       if (!G.air) {
-        if (wasAir && h.vy > 180) { const f = clamp(h.vy / CFG.down, .3, 1); h.land = f; G.kick = 9 * f; audio.play('land', { vol: f }); for (let i = 0; i < 8; i++) G.parts.push({ x: h.x + rnd(-24, 24), y: FLOOR, vx: rnd(-240, 90) - G.speed * .2, vy: rnd(-170, -30), g: 500, l: rnd(.25, .5), r: rnd(4, 9), c: i % 2 ? '#e8d3ff' : PAL.cream, a: 0, s: 0 }); if (G.car) h.vy = -h.vy * .28; }
+        if (wasAir && h.vy > 180) { const f = clamp(h.vy / CFG.down, .3, 1); h.land = f; audio.play('land', { vol: f }); for (let i = 0; i < 8; i++) G.parts.push({ x: h.x + rnd(-24, 24), y: FLOOR, vx: rnd(-240, 90) - G.speed * .2, vy: rnd(-170, -30), g: 500, l: rnd(.25, .5), r: rnd(4, 9), c: i % 2 ? '#e8d3ff' : PAL.cream, a: 0, s: 0 }); if (G.car) h.vy = -h.vy * .28; }
         h.y = ground; h.vy = G.car ? Math.min(0, h.vy) : 0;
         if (!G.car && (G.stepT -= dt * G.speed / 330) <= 0) { G.stepT = .17; audio.play('step', { vol: .35 }); }
       }
@@ -273,7 +273,7 @@ export function createGame(hooks) {
         for (const q of G.people) if (q.state !== 'foamed' && Math.abs(q.x - x) < 46 && reach < 330) { q.state = 'foamed'; q.st = 0; stat('foamed'); audio.play('foamed'); G.coins++; say((G.stats.foamed || 0) < 4 ? 'Köpük oldu! +1' : '+1', q.x, FLOOR - 104, 20, '#d9f3ff'); }
       } else { audio.loop('jet', false); if (!G.car) foamOut(dt, .16); }
       if (G.car) { G.car.t += dt; if (G.car.t > CFG.vehicle) endCar(false); }
-      if (G.turbo > 0) { G.punch = Math.max(G.punch, .012); if ((G.turbo -= dt) <= 0) h.inv = Math.max(h.inv, 1); } G.magnet -= dt; if (G.st === 'boss') G.shot -= dt; if (G.calm > 0) { G.calm -= dt; h.hp = Math.min(h.max, h.hp + 4 * dt); }
+      if (G.turbo > 0) { if ((G.turbo -= dt) <= 0) h.inv = Math.max(h.inv, 1); } G.magnet -= dt; if (G.st === 'boss') G.shot -= dt; if (G.calm > 0) { G.calm -= dt; h.hp = Math.min(h.max, h.hp + 4 * dt); }
     }
     if (G.st === 'run') {
       G.runT += dt; if (G.next === REST) G.next = 60; if (!G.bossOnly) spawn(dt); if (!G.trance && G.runT > CFG.trance) { G.trance = true; audio.music('trance', { intensity: .4 }); }
@@ -298,12 +298,12 @@ export function createGame(hooks) {
     G.haz = G.haz.filter(o => {
       if (o.dead) return false; o.x -= mv + (o.v || 0) * dt; o.tt = (o.tt || 0) + dt;
       if (o.spin) { o.cx = (o.cx ?? o.x + wireBox(o).w / 2) - mv; o.cy = o.cy ?? o.y + wireBox(o).h / 2; o.ang += o.spin * dt; const b = wireBox(o); o.x = o.cx - b.w / 2; o.y = o.cy - b.h / 2; }
-      if (o.v && !o.gone && o.x < h.x - 20) { o.gone = true; audio.play('nearMiss'); G.kick = o.y > h.y ? 7 : -7; }
+      if (o.v && !o.gone && o.x < h.x - 20) { o.gone = true; audio.play('nearMiss'); }
       if (o.t === 'crane') o.k = Math.sin(o.tt * 1.7 + o.seed) * .55; if (o.t === 'gull') o.y = o.y0 + Math.sin(o.tt * 4.4) * 34;
       if (flying && o.x < HX + 320 && o.x > -330) {
         const gap = gapOf(me, o); o.near = Math.min(o.near, gap);
         if (gap < 0) { if (G.turbo > 0) smash(o); else damage(CFG.hit, o.t); }
-        else if (!o.scored && o.near < 15 && h.inv <= 0 && !G.car && G.turbo <= 0 && gap > 60 && o.x < h.x) { o.scored = true; G.coins += 3; stat('near'); say('Kıl payı! +3', h.x + 80, h.y - 70, 26, '#a7ffcf'); audio.play('nearMiss'); G.slow = Math.max(G.slow, .05); h.joy = 1; }
+        else if (!o.scored && o.near < 15 && h.inv <= 0 && !G.car && G.turbo <= 0 && gap > 60 && o.x < h.x) { o.scored = true; G.coins += 3; stat('near'); say('Kıl payı! +3', h.x + 80, h.y - 70, 26, '#a7ffcf'); audio.play('nearMiss'); h.joy = 1; }
       }
       return o.x > -380;
     });
@@ -369,11 +369,11 @@ export function createGame(hooks) {
   const body = (g, h, fn) => { g.save(); g.translate(h.x, h.y + FOOT); g.scale(HS, HS); g.translate(-h.x, -h.y - FOOT); fn(); g.restore(); };
   function draw(g) {
     g.save();
-    if (G && G.shake > 0) g.translate(rnd(-1, 1) * G.shake * 22, rnd(-1, 1) * G.shake * 16);
+    if (G && G.shake > 0) g.translate(rnd(-1, 1) * G.shake * 13, rnd(-1, 1) * G.shake * 9);
     if (!G) { menuScroll += .9; street.drawBack(g, W, menuScroll, time, 0); g.translate(inset.l + (W - 1020) * .3 + 118, 330 + Math.sin(time * 2) * 10); g.scale(1.75, 1.75); zoomed(1.75, () => drawHero(g, { x: 0, y: 0, pose: 'idle', t: time, k: 0, vy: 0, thrust: .3, shoot: 0, hurt: 0, alpha: 1 })); g.restore(); return; }
     const h = G.hero, z = 1 + G.punch;
-    /* kamera: darbede kahramana doğru vurur, iniş ve kalkışta hafifçe esner */
-    if (z > 1.001 || Math.abs(G.kick) > .3) { const cx = lerp(W / 2, h.x, .55), cy = lerp(H / 2, h.y, .5), m = 1 + Math.abs(G.kick) / H * 2.2; g.translate(cx, cy + G.kick); g.scale(z * m, z * m); g.translate(-cx, -cy); }
+    /* kamera yalnızca hasar ve patlamada tepki verir; dokunuşta, inişte ve kalkışta sabittir */
+    if (z > 1.001) { const cx = lerp(W / 2, h.x, .55), cy = lerp(H / 2, h.y, .5); g.translate(cx, cy); g.scale(z, z); g.translate(-cx, -cy); }
     street.drawBack(g, W, G.sc, time, G.mood);
     for (const q of G.splats) drawSplat(g, q.x, FLOOR + 6, q.k, q.seed);
     for (const q of G.people) if (q.x < W + 80) { g.save(); g.translate(q.x, q.y); g.scale(.84, .84); g.translate(-q.x, -q.y); drawPerson(g, q, time); g.restore(); }
