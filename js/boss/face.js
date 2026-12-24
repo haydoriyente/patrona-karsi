@@ -1,5 +1,5 @@
 // Patronun yüzü: küçük bir JSON'dan oyunun çizgi film stilinde, canlı mimikli baş çizer. Fotoğraf pikseli kullanmaz.
-import { PAL, sprite, put, dropSprites, cel, oval, rr, clamp, lerp, hash } from '../gfx.js';
+import { PAL, sprite, put, dropSprites, cel, oval, clamp, lerp, hash } from '../gfx.js';
 
 /* ------------------------------------------------ renk ------------------------------------------------ */
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -100,7 +100,7 @@ function hairGeo(f, H) {
   const inn = lineY.map((v, i) => { const x = (i - 4) * .2 * u * 1.06; return [x, Math.max(cy - v * u, TOP + 3 + (x / u) ** 2 * 22)]; });
   const edgeIn = k => [(k ? 1 : -1) * Math.min(H.edge(cy - .12 * u) - 7, sides[k].length ? sides[k][0][2] * u + 3 : 1e3), cy - .12 * u];
   // Üç parçayı ayrı örnekle ki dış ve iç kontur aynı t'de eşleşsin
-  const L = side(0, 1).reverse(), R = side(1, 1), Li = side(0, 2).reverse(), Ri = side(1, 2), join = (A, m, B) => { const all = curve([...A, ...m, ...B], TOPN + 2 * SIDEN); return all; };
+  const L = side(0, 1).reverse(), R = side(1, 1), Li = side(0, 2).reverse(), Ri = side(1, 2), join = (A, m, B) => curve([...A, ...m, ...B], TOPN + 2 * SIDEN);
   const O = join(L, arc, R), I = join([...Li, edgeIn(0)], inn, [edgeIn(1), ...Ri]);
   const len = Math.max(...sides.flat().map(q => q[0]), 0), tex = st.tex;
   return { st, O, T: texture(O, tex, part), I, part, tex, flow: st.flow, long: len > .6 ? len : 0, u, cy, sides };
@@ -357,9 +357,9 @@ function drawMouth(g, f, m, st, dy) {
       g.restore();
     }
     g.restore(); stroke(g, inn, PAL.ink, 3.1);
-  } else { g.fillStyle = PAL.ink; g.fill(brush(U, 4.4, .45, .45)); }
+  } else { g.fillStyle = PAL.ink; g.fill(brush(U, 4.4, .6, .6)); }
   // köşe kıvrımları
-  g.fillStyle = PAL.ink; for (const [p, s] of [[Lp, -1], [Rp, 1]]) { const k = c > 1 ? -1 : c < -3 ? 1 : 0; g.fill(brush(quad([p[0] - s * 2, p[1]], [p[0] + s * 3.5, p[1] + k * 1], [p[0] + s * 5, p[1] + k * 5], 7), 3.2, .7, .2)); }
+  g.fillStyle = PAL.ink; for (const [p, s] of [[Lp, -1], [Rp, 1]]) { const k = c > 1 ? -1 : c < -3 ? 1 : 0; g.fill(brush(quad([p[0] - s * 1.5, p[1]], [p[0] + s * 2.5, p[1] + k * .5], [p[0] + s * 3.6, p[1] + k * 4.5], 7), 2.8, 1, .3)); }
   g.restore();
 }
 

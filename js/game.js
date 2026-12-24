@@ -111,7 +111,7 @@ export function createGame(hooks) {
     G.st = 'card'; G.t = 0; G.haz.forEach(o => { if (o.x > W * .4) smash(o); }); G.warns = []; if (G.car) endCar(false); G.turbo = 0;
     audio.music('boss', { intensity: .5 }); audio.play('bossRoar');
     const hp = CFG.bossHp * (1 + G.loop * CFG.bossLoop);
-    G.boss = { x: W + 260, y: 308, face: G.face, t: 0, form: 1, pose: 'enter', k: 0, hp: 1, HP: hp, max: hp, flash: 0, look: { x: -1, y: 0 }, scale: 1, atkT: 1.4, atkI: 0, act: null, sup: 2.5, baseY: 308 };
+    G.boss = { x: W + 260, y: 316, face: G.face, t: 0, form: 1, pose: 'enter', k: 0, hp: 1, HP: hp, max: hp, flash: 0, look: { x: -1, y: 0 }, scale: 1, atkT: 1.4, atkI: 0, act: null, sup: 2.5, baseY: 316 };
     G.hero.hp = Math.min(G.hero.max, G.hero.hp + 25);
   }
   const SEQ1 = ['mail', 'meeting', 'mail', 'clock'], SEQ2 = ['meeting', 'mail', 'clock', 'meeting', 'mail'];
@@ -130,7 +130,7 @@ export function createGame(hooks) {
     b.look = { x: -1, y: clamp((h.y - b.y) / 200, -1, 1) };
     b.x = lerp(b.x, W - 205 - inset.r * .5, 1 - Math.exp(-dt * 2.4));
     const amp = b.form === 2 ? 58 : 44, tempo = b.form === 2 ? 1.15 : .85;
-    b.baseY = 308 + Math.sin(b.t * tempo) * amp; b.y = lerp(b.y, b.baseY, 1 - Math.exp(-dt * 4));
+    b.baseY = 316 + Math.sin(b.t * tempo) * amp; b.y = lerp(b.y, b.baseY, 1 - Math.exp(-dt * 4));
     if (b.pose === 'enter') { b.k = Math.min(1, b.t / 1.1); if (b.k >= 1) b.pose = 'idle'; return; }
     /* saldırı pozunun ilk %65'i hazırlıktır: oyuncu hangisinin geldiğini okur */
     if (b.act) {

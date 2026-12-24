@@ -131,7 +131,7 @@ function rgb2lab(r, g, b) {
   const x = fl((.4124 * r + .3576 * g + .1805 * b) / .9505), y = fl(.2126 * r + .7152 * g + .0722 * b), z = fl((.0193 * r + .1192 * g + .9505 * b) / 1.089);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
-export function lab2hex([L, a, b]) {
+function lab2hex([L, a, b]) {
   const y = (L + 16) / 116, f = t => t > .2069 ? t ** 3 : (t - 16 / 116) / 7.787, X = f(y + a / 500) * .9505, Y = f(y), Z = f(y - b / 200) * 1.089;
   return '#' + [3.2406 * X - 1.5372 * Y - .4986 * Z, -.9689 * X + 1.8758 * Y + .0415 * Z, .0557 * X - .204 * Y + 1.057 * Z].map(v => gam(v).toString(16).padStart(2, '0')).join('');
 }
@@ -160,7 +160,7 @@ function frontal(pts) {
 }
 const OVAL = [[109, 338], [67, 297], [103, 332], [54, 284], [21, 251], [162, 389], [127, 356], [234, 454], [93, 323], [132, 361], [58, 288], [172, 397], [136, 365], [150, 379], [149, 378], [176, 400], [148, 377]];
 
-export function geometry(pts) {
+function geometry(pts) {
   const { F, s, yaw, pitch } = frontal(pts), wl = clamp(.5 - yaw * 1.1, .12, .88);        // kameraya dönük taraf daha güvenilir
   const X = (l, r) => -F[l][0] * wl + F[r][0] * (1 - wl), Y = (l, r = l) => F[l][1] * wl + F[r][1] * (1 - wl), P = (l, r) => [X(l, r), Y(l, r)];
   const gap = Math.max(0, F[14][1] - F[13][1]), corner = (F[13][1] + F[14][1]) / 2 - Y(61, 291);
@@ -179,7 +179,7 @@ export function geometry(pts) {
 /* ------------------------------------------------ pikseller ------------------------------------------------ */
 const HALF = 64;
 /** Çalışma karesini Lab düzlemlerine açar; fotoğrafın dışında kalan yerler geçersiz sayılır. */
-export function planes({ norm, mask, valid }) {
+function planes({ norm, mask, valid }) {
   const n = NW * NH, px = ctx2(norm).getImageData(0, 0, NW, NH).data, L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n), ok = new Uint8Array(n), who = new Float32Array(n).fill(1);
   const v = ctx2(valid).getImageData(0, 0, NW, NH).data, m = mask && ctx2(mask).getImageData(0, 0, NW, NH).data;
   for (let i = 0; i < n; i++) {
@@ -208,7 +208,7 @@ const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i
 const dist = (p, q) => Math.hypot((p[0] - q[0]) * .55, (p[1] - q[1]) * 1.5, (p[2] - q[2]) * .9);
 
 /** Ten rengi: yanak, alın ve burun kenarından. raw: fotoğraftaki hali, skin: ışığa göre düzeltilmişi. */
-export function readSkin(R, p, geo) {
+function readSkin(R, p, geo) {
   const spots = [50, 280, 205, 425, 101, 330, 117, 346, 36, 266, 187, 411, 151, 108, 337, 69, 299, 9].map(i => R.disc(p[i][0], p[i][1], 4)).filter(d => d.length > 20);
   if (!spots.length) return { raw: [65, 14, 18], skin: [68, 14, 18], grey: false, cast: [0, 0], black: 0 };
   const mids = spots.map(d => med3(d)), m = med3(mids), keep = spots.filter((_, i) => dist(mids[i], m) < 16), use = keep.length > 3 ? keep : spots, um = use.map(d => med3(d));
@@ -235,7 +235,7 @@ const RING = [234, 127, 162, 21, 54, 103, 67, 109, 10, 338, 297, 332, 284, 251, 
 const FACE = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 
 /** Saç: kişi maskesi − ten; tepeden başlayıp taşarak bağlı bölgeyi bulur, dış siluet ve saç çizgisini ölçer. */
-export function readHair(R, p, skin) {
+function readHair(R, p, skin) {
   const cx = (p[127][0] + p[356][0]) / 2, cy = NY + 2, oval = FACE.map(i => p[i]), chinY = p[152][1];
   const person = i => i >= 0 && R.ok[i] && R.who[i] > .5;
   const seeds = [], tops = []; let bare = 0;
@@ -292,11 +292,11 @@ export function readHair(R, p, skin) {
   // Kulak: yüzün hemen dışında ten rengi görünüyorsa saç kulağı örtmüyordur
   const ear = [[234, -1], [454, 1]].map(([id, s]) => { let c = 0, t = 0; for (let y = -4; y < 26; y += 2) for (let x = 5; x < 15; x += 2) { const i = R.at(p[id][0] + s * x, cy + y); if (i < 0 || !R.ok[i]) continue; t++; if (person(i) && !hair[i] && skinLike(R.lab(i)) < 2.6) c++; } return t ? c / t : 0; });
   const top = pick(px.map(c => c[0]), .9), low = pick(px.map(c => c[0]), .15), col = med3(px, H[0] < 50 ? .48 : .55);
-  return { cover, H: col, range: top - low, light: top, dark: low, out, sides, ear, line, hair, cx, cy, bandTop: (cy - browY) / HALF, count: px.length };
+  return { cover, H: col, light: top, dark: low, out, sides, ear, line, hair, cx, cy };
 }
 
 /** Çerçeve izi: göz altında ve burun köprüsünde ince, tenden keskin ayrılan çizgi arar. */
-export function readGlasses(R, p, skin) {
+function readGlasses(R, p, skin) {
   const eye = [[33, 133, 145, 159, 117, 105], [263, 362, 374, 386, 346, 334]].map(([o, i, lo, up, ck, br]) => ({ o: p[o], i: p[i], lo: p[lo], up: p[up], ck: p[ck], br: p[br], c: [(p[o][0] + p[i][0]) / 2, (p[o][1] + p[i][1]) / 2], w: Math.abs(p[o][0] - p[i][0]) }));
   const ridge = (x, y, dx, dy) => {                    // çizgiye dik yönde: merkez, iki yanından ne kadar farklı
     const g = k => { const i = R.at(x + dx * k, y + dy * k); return i >= 0 ? R.lab(i) : null; }, c = g(0), a = g(-4), b = g(4);
@@ -322,7 +322,7 @@ export function readGlasses(R, p, skin) {
 }
 
 /** Sakal-bıyık: bölgelerin üst yanağa göre koyuluğu ve saça yakınlığı. */
-export function readBeard(R, p, skin, hair) {
+function readBeard(R, p, skin, hair) {
   const ref = med3([50, 280, 101, 330].flatMap(i => R.disc(p[i][0], p[i][1], 4))), mid = (a, b, t = .5) => [mix(p[a][0], p[b][0], t), mix(p[a][1], p[b][1], t)];
   const drop = pts => { const d = pts.map(q => med3(R.disc(q[0], q[1], 3))).filter(c => c[0]); if (!d.length) return { d: 0, c: ref }; const c = med3(d); return { d: ref[0] - c[0], a: ref[1] - c[1], c }; };
   return {
@@ -385,7 +385,7 @@ function hairShape(h, geo, rough) {
   // Kameraya dönük yan belirler: kulağın arkasındaki karanlık zemin ya da koyu ceket saç sayılmaz
   const n = side.map(s => s.length), vis = geo.wl > .5 ? 0 : 1, sure = Math.abs(geo.yaw) > .1;
   if (h.ear[vis] > .45 && (Math.max(...n) < 3 || h.dark < 12)) side[0] = side[1] = []; else if (sure && Math.abs(n[0] - n[1]) > 1) side[1 - vis] = side[vis].map(q => [...q]); else if (n[0] !== n[1] && Math.min(...n) === 0) { const a = n[0] ? 0 : 1; side[a] = []; }
-  if (Math.max(side[0].length, side[1].length) < 3) { const k = Math.min(side[0].length, side[1].length); side[0].length = side[1].length = k; }
+  if (Math.max(side[0].length, side[1].length) < 3) { const thin = Math.min(h.sides[0][0].w, h.sides[1][0].w) < .36 && Math.abs(geo.yaw) < .3, k = thin ? 0 : Math.min(side[0].length, side[1].length); side[0].length = side[1].length = k; }
   const len = Math.max(side[0].length, side[1].length), long = len > 2;
   const base = i => mix(1.05, 1.54, Math.sin(i / 12 * Math.PI) ** 1.3), roof = i => mix(len ? 1.56 : 1.13, 1.8, Math.sin(i / 12 * Math.PI) ** (len ? 1 : .8));
   let r = h.out.map((o, i) => o.r < .6 ? null : o.cut ? Math.max(o.r, base(i) + .03) : o.r);

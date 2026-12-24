@@ -87,7 +87,7 @@ function toWorld(b, p, x, y) {
   const s = (b.scale ?? 1) * SIZE, c = Math.cos(p.rot), n = Math.sin(p.rot), u = x * p.sx, v = (y - PIVOT) * p.sy;
   return { x: b.x + s * (p.x + u * c - v * n), y: b.y + s * (p.y + PIVOT + u * n + v * c) };
 }
-const headPos = p => ({ x: -6 + p.hx, y: -150 + p.hy });
+const headPos = p => ({ x: -6 + p.hx, y: -166 + p.hy });
 const clockPos = p => ({ x: p.rx + 2, y: p.ry - 52 });
 
 /** Saldırıların doğacağı dünya konumları */
